@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_MUSIC_VOLUME,
   MUSIC_TRACKS,
+  QUESTION_VOLUME_FACTOR,
   parseMusicSettings,
   targetVolume,
 } from "@/components/game/background-music";
-import { mediaPlaysSound } from "@/lib/game/music-pause";
+import { isQuestionMusicPhase, mediaPlaysSound } from "@/lib/game/music-pause";
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 
@@ -54,6 +55,34 @@ describe("mediaPlaysSound", () => {
   });
 });
 
+describe("isQuestionMusicPhase", () => {
+  it("is true while a question is on screen, including wager", () => {
+    for (const phase of [
+      "question",
+      "buzzing",
+      "answering",
+      "judging",
+      "reveal",
+      "wager",
+    ]) {
+      expect(isQuestionMusicPhase(phase)).toBe(true);
+    }
+  });
+
+  it("is false in the lobby, on the board, during surprise and after the finale", () => {
+    for (const phase of [
+      "lobby",
+      "board",
+      "cat_pick",
+      "surprise",
+      "surprise_pick",
+      "finished",
+    ]) {
+      expect(isQuestionMusicPhase(phase)).toBe(false);
+    }
+  });
+});
+
 describe("background music settings", () => {
   it("defaults to on and quiet", () => {
     expect(parseMusicSettings(null)).toEqual({
@@ -87,6 +116,27 @@ describe("background music settings", () => {
     expect(targetVolume({ ...base, suppressed: true })).toBe(0);
     expect(targetVolume({ ...base, active: false })).toBe(0);
     expect(targetVolume({ ...base, speaking: true })).toBeCloseTo(0.06);
+  });
+
+  it("keeps playing quieter during a text or picture question, and still ducks under the voice", () => {
+    const base = {
+      on: true,
+      volume: 0.2,
+      active: true,
+      suppressed: false,
+      speaking: false,
+    };
+    expect(QUESTION_VOLUME_FACTOR).toBeGreaterThanOrEqual(0.5);
+    expect(QUESTION_VOLUME_FACTOR).toBeLessThanOrEqual(0.6);
+    expect(targetVolume({ ...base, duringQuestion: true })).toBeCloseTo(
+      0.2 * QUESTION_VOLUME_FACTOR,
+    );
+    expect(
+      targetVolume({ ...base, duringQuestion: true, speaking: true }),
+    ).toBeCloseTo(0.2 * QUESTION_VOLUME_FACTOR * 0.3);
+    expect(
+      targetVolume({ ...base, duringQuestion: true, suppressed: true }),
+    ).toBe(0);
   });
 
   it("ships every playlist track from /public/music with credits", () => {

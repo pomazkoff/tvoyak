@@ -28,9 +28,12 @@ vi.mock("@/components/game/speech", () => ({
 }));
 
 import {
+  DEFAULT_MUSIC_VOLUME,
+  QUESTION_VOLUME_FACTOR,
   attachBackgroundMusic,
   getMusicSnapshotForTests,
   resetBackgroundMusicForTests,
+  setBackgroundMusicFlags,
 } from "@/components/game/background-music";
 
 type Listener = () => void;
@@ -224,5 +227,44 @@ describe("возобновление фоновой музыки", () => {
     vi.advanceTimersByTime(1500);
     expect(documentListeners.visibilitychange).toHaveLength(0);
     expect(windowListeners.pageshow).toHaveLength(0);
+  });
+});
+
+describe("громкость во время вопроса", () => {
+  it("на текстовом вопросе продолжает играть тише, не ставя на паузу", async () => {
+    attachBackgroundMusic();
+    await flush();
+    expect(lastAudio!.paused).toBe(false);
+    expect(lastAudio!.volume).toBeCloseTo(DEFAULT_MUSIC_VOLUME);
+
+    lastAudio!.play.mockClear();
+    setBackgroundMusicFlags({ duringQuestion: true });
+    await flush();
+
+    expect(lastAudio!.paused).toBe(false);
+    expect(lastAudio!.play).not.toHaveBeenCalled();
+    expect(lastAudio!.volume).toBeCloseTo(
+      DEFAULT_MUSIC_VOLUME * QUESTION_VOLUME_FACTOR,
+    );
+  });
+
+  it("на вопросе с треком или видео всё ещё уходит на паузу", async () => {
+    attachBackgroundMusic();
+    await flush();
+    setBackgroundMusicFlags({ duringQuestion: true, suppressed: true });
+    await flush();
+    expect(lastAudio!.paused).toBe(true);
+    expect(lastAudio!.volume).toBeCloseTo(0);
+  });
+
+  it("после возврата на поле или в финал возвращает обычную громкость", async () => {
+    attachBackgroundMusic();
+    await flush();
+    setBackgroundMusicFlags({ duringQuestion: true });
+    await flush();
+    setBackgroundMusicFlags({ duringQuestion: false });
+    await flush();
+    expect(lastAudio!.paused).toBe(false);
+    expect(lastAudio!.volume).toBeCloseTo(DEFAULT_MUSIC_VOLUME);
   });
 });

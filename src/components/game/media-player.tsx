@@ -9,13 +9,14 @@ import {
 } from "react";
 import type { BoardCell } from "@/components/game/board";
 import { secondsSince } from "@/components/game/server-clock";
-import {
-  parseVkVideo,
-  VK_PLAYER_API,
-  vkPlayerSrc,
-  vkSegment,
-} from "@/lib/media/vk";
+import { VK_PLAYER_API, vkPlayerSrc, vkSegment } from "@/lib/media/vk";
 import { fallbackSrc, youtubeEmbedVars } from "@/lib/media/youtube";
+import {
+  firstProvider,
+  nextProvider,
+  shouldAskTapInsteadOfGivingUp,
+  type MediaProvider,
+} from "@/lib/media/providers";
 import {
   AUDIO_FX_LABEL,
   SLOW_RATE,
@@ -65,8 +66,6 @@ export function MediaWaiting({ cell }: { cell: BoardCell }) {
     </div>
   );
 }
-
-type Provider = "youtube" | "vk" | "rutube" | "none";
 
 type VkPlayer = {
   on: (event: string, cb: (data?: unknown) => void) => void;
@@ -137,35 +136,6 @@ function loadVkApi(): Promise<void> {
   return vkApi;
 }
 
-/** VK с хешем — основной источник; без хеша встраивание не откроется. */
-function hasVk(cell: BoardCell): boolean {
-  return Boolean(cell.vk_url && parseVkVideo(cell.vk_url)?.hash);
-}
-
-/** Куда уходить, если источник не открылся: VK → YouTube → Rutube. */
-function nextProvider(cell: BoardCell, failed: Provider): Provider {
-  const order: Provider[] = ["vk", "youtube", "rutube"];
-  const has = (p: Provider) =>
-    p === "vk"
-      ? hasVk(cell)
-      : p === "youtube"
-        ? Boolean(cell.youtube_id)
-        : p === "rutube"
-          ? Boolean(cell.rutube_url)
-          : false;
-  for (const p of order.slice(order.indexOf(failed) + 1)) if (has(p)) return p;
-  return "none";
-}
-
-function firstProvider(cell: BoardCell): Provider {
-  // Вопрос только на слух со своим звуком (/media/…) — играем его сразу:
-  // YouTube в России без VPN не открывается, а свой файл грузится всегда.
-  if (cell.audio_url && (cell.kind === "music" || cell.curtain)) return "none";
-  if (hasVk(cell)) return "vk";
-  if (cell.youtube_id) return "youtube";
-  return cell.rutube_url ? "rutube" : "none";
-}
-
 let youtubeApi: Promise<void> | null = null;
 
 function loadYouTubeApi(): Promise<void> {
@@ -231,7 +201,9 @@ export function MediaPlayer({
   const hostRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YTPlayer | null>(null);
   const vkFrameRef = useRef<HTMLIFrameElement>(null);
-  const [provider, setProvider] = useState<Provider>(() => firstProvider(cell));
+  const [provider, setProvider] = useState<MediaProvider>(() =>
+    firstProvider(cell),
+  );
   const [vkClickable, setVkClickable] = useState(false);
   const [playing, setPlaying] = useState(autoplay);
   const [finished, setFinished] = useState(false);
@@ -305,9 +277,13 @@ export function MediaPlayer({
             }
             if (duckedRef.current) event.target.setVolume?.(DUCK_VOLUME * 100);
             if (playing) event.target.playVideo();
-            if (remote && playing) {
+            // Автозапуск после голоса ведущего часто блокируется — и на
+            // общем экране, и на телефоне просим нажать, если не заиграл.
+            if (playing) {
               touchTimer = window.setTimeout(() => {
-                if (!synced && !stopped) setNeedsTouch(true);
+                if (stopped) return;
+                if (event.target.getPlayerState?.() !== YT_PLAYING)
+                  setNeedsTouch(true);
               }, REMOTE_TAP_MS);
             }
             timer = window.setInterval(() => {
@@ -321,9 +297,9 @@ export function MediaPlayer({
             }, 200);
           },
           onStateChange: (event) => {
+            if (event.data === YT_PLAYING) setNeedsTouch(false);
             if (remote && event.data === YT_PLAYING && !synced) {
               synced = true;
-              setNeedsTouch(false);
               const target = position();
               if (
                 Math.abs(event.target.getCurrentTime() - target) >
@@ -381,10 +357,21 @@ export function MediaPlayer({
       setProvider(nextProvider(cell, "vk"));
     };
     const clickable = window.setTimeout(() => {
-      if (!started) setVkClickable(true);
+      if (!started) {
+        setVkClickable(true);
+        setNeedsTouch(true);
+      }
     }, VK_CHALLENGE_MS);
     const giveUp = window.setTimeout(() => {
-      if (!started) fail();
+      if (started) return;
+      // Нет запасного источника — оставляем VK и просим жест, а не
+      // прячем плеер за «Ролик не открылся».
+      if (shouldAskTapInsteadOfGivingUp(cell, "vk")) {
+        setVkClickable(true);
+        setNeedsTouch(true);
+        return;
+      }
+      fail();
     }, VK_GIVE_UP_MS);
 
     const finish = () => {
@@ -406,6 +393,7 @@ export function MediaPlayer({
         if (!started) {
           started = true;
           setVkClickable(false);
+          setNeedsTouch(false);
         }
       }
       const stopAt = end ?? player.getDuration() ?? 0;
@@ -417,7 +405,7 @@ export function MediaPlayer({
         if (disposed || !window.VK?.VideoPlayer) return;
         player = window.VK.VideoPlayer(frame);
         vkPlayerRef.current = player;
-        player.on("inited", () => {
+        const tryStart = () => {
           try {
             player?.unmute?.();
             player?.setVolume?.(duckedRef.current ? DUCK_VOLUME : 1);
@@ -433,7 +421,11 @@ export function MediaPlayer({
               player?.seek(seekTo);
             player?.play();
           } catch {}
-        });
+        };
+        // Если «inited» уже прозвучал, пока грузили API, слушатель его
+        // пропустит — пробуем play сразу и ещё раз по событию.
+        player.on("inited", tryStart);
+        tryStart();
         player.on("timeupdate", onTime);
         player.on("started", onTime);
         player.on("ended", finish);
@@ -521,18 +513,36 @@ export function MediaPlayer({
       ? vkPlayerSrc(cell.vk_url, vkSegment(cell).start)
       : null;
 
+  function startNow() {
+    setNeedsTouch(false);
+    setVkClickable(false);
+    try {
+      vkPlayerRef.current?.unmute?.();
+      vkPlayerRef.current?.setVolume?.(duckedRef.current ? DUCK_VOLUME : 1);
+      vkPlayerRef.current?.play();
+    } catch {}
+    try {
+      playerRef.current?.playVideo();
+    } catch {}
+    onStart?.();
+  }
+
   return (
     <div className="media-block">
-      {!autoplay && !playing ? (
+      {((!autoplay && !playing) || needsTouch) && !finished ? (
         <button
           type="button"
           onClick={() => {
-            setPlaying(true);
-            onStart?.();
+            if (!playing) {
+              setPlaying(true);
+              onStart?.();
+              return;
+            }
+            startNow();
           }}
           className="action media-start"
         >
-          {audioOnly ? "Включить трек" : "Включить видео"}
+          {audioOnly ? "Включить звук" : "Включить видео"}
         </button>
       ) : null}
       <div
@@ -590,19 +600,25 @@ export function MediaPlayer({
           <p className="media-touch hand">Нажмите на ролик ▶</p>
         ) : null}
         {audioOnly && !revealed ? (
-          <div className={`media-audio${needsTouch ? " is-touchable" : ""}`}>
-            <span className="media-disc" aria-hidden="true" />
-            <p className="media-audio-label hand">
-              {finished
-                ? "Трек закончился"
-                : needsTouch
-                  ? "Нажмите сюда ▶"
-                  : "Слушаем"}
-            </p>
-            <p className="media-audio-note poster">
-              {cell.kind === "music" ? "музыкальный вопрос" : "только звук"}
-            </p>
-          </div>
+          needsTouch && !finished ? (
+            <button type="button" className="media-audio" onClick={startNow}>
+              <span className="media-disc" aria-hidden="true" />
+              <p className="media-audio-label hand">Нажмите сюда ▶</p>
+              <p className="media-audio-note poster">
+                {cell.kind === "music" ? "музыкальный вопрос" : "только звук"}
+              </p>
+            </button>
+          ) : (
+            <div className="media-audio">
+              <span className="media-disc" aria-hidden="true" />
+              <p className="media-audio-label hand">
+                {finished ? "Трек закончился" : "Слушаем"}
+              </p>
+              <p className="media-audio-note poster">
+                {cell.kind === "music" ? "музыкальный вопрос" : "только звук"}
+              </p>
+            </div>
+          )
         ) : null}
       </div>
     </div>

@@ -95,6 +95,9 @@ import type { PlayMode, PlayerRow } from "@/lib/supabase/types";
 
 const noopSubscribe = () => () => undefined;
 
+/** Метка чтения вопроса: его обрываем при уходе с вопроса, вердикты — нет. */
+const QUESTION_SPEECH = "question";
+
 // Голос Марины доступен только телевизору с ключом ведущего: /api/tts
 // озвучивает фразы комнаты лишь для её хозяина.
 function ttsAuth(code: string | null, ownsRoom: boolean): TtsAuth | null {
@@ -312,11 +315,11 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
 
   useEffect(() => {
     if (game?.phase !== "question") {
-      // На поле не обрываем: бот договаривает вердикт после вскрытия.
-      // На рулетке «Сюрприза» — договаривает объявление эффекта.
-      const keep =
-        game?.phase === "board" || isSurprisePhase(game?.phase ?? "");
-      if (!keep || !voiceOn) stopSpeech();
+      // Вопрос ушёл с экрана — обрываем только его чтение. Вердикт
+      // («Неверно.», «Правильный ответ…») и объявление «Сюрприза» звучат
+      // до конца: раньше их обрывал любой следующий переход фазы.
+      if (!voiceOn) stopSpeech();
+      else stopSpeech(QUESTION_SPEECH);
       return;
     }
     if (!questionPrompt || !normalized || !game.current_question_id) return;
@@ -336,6 +339,7 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
       spoken.current = questionId;
       window.clearTimeout(holdTimer.current);
       holding.current = questionId;
+      // Новый вопрос — явная смена: обрывает всё, что ещё звучит.
       started = speakRussian(
         questionPrompt,
         () => {
@@ -343,6 +347,7 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
           if (hostMode === "bot") openBuzz();
         },
         ttsAuth(normalized, ownsRoom),
+        { interrupt: true, tag: QUESTION_SPEECH },
       );
       // Зависший голос не должен держать трек: включаем по сроку. Таймер
       // переживает перерисовки — его сбрасывает только новый вопрос.

@@ -1,26 +1,61 @@
 /**
- * Голос ведущего на телевизоре. Сначала — Марина из Yandex SpeechKit через
- * /api/tts (mp3 в <audio>), если за 3 секунды звук не пришёл или не
- * играет — встроенный speechSynthesis браузера. onEnd вызывается не больше
- * одного раза; игра не должна от него зависеть (у вызывающего свой таймер).
+ * Голос ведущего на телевизоре: Марина из Yandex SpeechKit через /api/tts
+ * (mp3 в одном постоянном <audio id="host-voice">). Встроенный
+ * speechSynthesis браузера — только запасной вариант, когда Марина не
+ * пришла совсем (ошибка API, таймаут 6,5 с) или браузер не дал её включить.
  *
- * Голос звучит из ОДНОГО постоянного <audio>, который «разблокируется» на
- * первом касании/клике/кнопке пульта (armSpeechUnlock). Телевизоры с Android
+ * Фразы идут ОЧЕРЕДЬЮ: новая реплика не обрывает текущую, а ждёт её конца
+ * (звук следующей фразы при этом уже качается). Оборвать можно только явно:
+ * `interrupt: true` (новый вопрос) или stopSpeech() / stopSpeech(tag).
+ *
+ * Голос звучит из ОДНОГО <audio>, который «разблокируется» на первом
+ * касании/клике/кнопке пульта (armSpeechUnlock). Телевизоры с Android
  * WebView и Safari пускают звук без жеста только у уже разблокированного
- * элемента: новый <audio> на каждую фразу там молчал, а speechSynthesis в
- * WebView нет — голос пропадал целиком.
+ * элемента.
+ *
+ * У каждой фразы есть сторожевой таймер: если `ended`/`onend` так и не
+ * пришёл (сеть, баг браузера), фраза считается законченной, флаг «говорит»
+ * снимается и фоновая музыка не остаётся приглушённой навсегда.
  */
 
 /** Экран ведущего (ключ комнаты) или телефон игрока «не у экрана». */
 export type TtsAuth =
   { code: string; hostSecret: string } | { code: string; playerToken: string };
 
-const TTS_WAIT_MS = 3000;
+export type SpeakOptions = {
+  /** Оборвать текущую фразу и очередь (новый вопрос). */
+  interrupt?: boolean;
+  /** Метка для выборочной отмены: stopSpeech("question"). */
+  tag?: string;
+};
 
-let generation = 0;
-let activeAudio: HTMLAudioElement | null = null;
-let activeAbort: AbortController | null = null;
-let activeUrl: string | null = null;
+/** Сколько ждём mp3 Марины, прежде чем говорить голосом браузера. */
+export const TTS_WAIT_MS = 6500;
+/** Запас сверх длительности фразы до принудительного завершения. */
+export const PHRASE_GUARD_SLACK_MS = 2500;
+/** Повторы play() при AbortError/сбое загрузки. */
+const PLAY_RETRIES = 2;
+
+/** Примерная длительность фразы, пока длительность mp3 неизвестна. */
+export function estimateSpeechMs(text: string): number {
+  return Math.max(1200, text.length * 85);
+}
+
+type Job = {
+  text: string;
+  tts: TtsAuth | null;
+  tag: string | null;
+  onEnd?: () => void;
+  abort: AbortController | null;
+  blob: Promise<Blob | null> | null;
+  state: "queued" | "playing" | "done";
+  timers: number[];
+  url: string | null;
+  browser: boolean;
+};
+
+let queue: Job[] = [];
+let current: Job | null = null;
 let voiceElement: HTMLAudioElement | null = null;
 let voiceUnlocked = false;
 let unlockArmed = false;
@@ -72,22 +107,6 @@ function fetchSpeech(
   });
 }
 
-function speakBrowser(text: string, onEnd?: () => void): boolean {
-  if (typeof window === "undefined" || !window.speechSynthesis) return false;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = "ru-RU";
-  utterance.rate = 0.95;
-  utterance.onstart = () => setSpeaking(true);
-  utterance.onend = () => {
-    setSpeaking(false);
-    onEnd?.();
-  };
-  utterance.onerror = () => setSpeaking(false);
-  window.speechSynthesis.speak(utterance);
-  return true;
-}
-
 function ensureVoiceElement(): HTMLAudioElement {
   if (voiceElement && voiceElement.isConnected) return voiceElement;
   const audio = voiceElement ?? document.createElement("audio");
@@ -123,21 +142,25 @@ function silentWavUrl(): string {
   return URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
 }
 
+function voiceBusy(): boolean {
+  return Boolean(current && current.state === "playing" && !current.browser);
+}
+
 function unlockVoice(): Promise<void> {
   const audio = ensureVoiceElement();
-  // Уже звучит фраза — элемент и так разблокирован.
-  if (activeAudio === audio && !audio.paused) return Promise.resolve();
-  if (activeAudio === audio) return Promise.reject(new Error("busy"));
+  // Уже звучит фраза Марины — элемент и так разблокирован.
+  if (voiceBusy() && !audio.paused) return Promise.resolve();
+  if (voiceBusy()) return Promise.reject(new Error("busy"));
   const url = silentWavUrl();
   audio.src = url;
   return audio
     .play()
     .then(() => {
-      if (activeAudio !== audio) audio.pause();
+      if (!voiceBusy()) audio.pause();
     })
     .finally(() => {
       URL.revokeObjectURL(url);
-      if (activeAudio !== audio) audio.removeAttribute("src");
+      if (!voiceBusy()) audio.removeAttribute("src");
     });
 }
 
@@ -165,101 +188,246 @@ export function armSpeechUnlock(): void {
   window.addEventListener("touchend", unlock, true);
 }
 
-function releaseAudio() {
-  activeAbort?.abort();
-  activeAbort = null;
-  if (activeAudio) {
-    activeAudio.onended = null;
-    activeAudio.onerror = null;
-    activeAudio.onplaying = null;
-    activeAudio.pause();
-    activeAudio.removeAttribute("src");
-    activeAudio = null;
-  }
-  setSpeaking(false);
-  if (activeUrl) {
-    URL.revokeObjectURL(activeUrl);
-    activeUrl = null;
+function later(job: Job, fn: () => void, ms: number) {
+  job.timers.push(window.setTimeout(fn, ms));
+}
+
+function clearJob(job: Job) {
+  for (const timer of job.timers) window.clearTimeout(timer);
+  job.timers = [];
+  if (job.url) {
+    URL.revokeObjectURL(job.url);
+    job.url = null;
   }
 }
 
-export function stopSpeech(): void {
+/** Отпустить <audio>/speechSynthesis текущей фразы (без onEnd). */
+function silence(job: Job) {
+  if (job.browser) {
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      // нет синтеза — нечего отменять
+    }
+  }
+  const audio = voiceElement;
+  if (audio && audio.dataset.job === "1") {
+    audio.onended = null;
+    audio.onerror = null;
+    audio.onplaying = null;
+    audio.pause();
+    audio.removeAttribute("src");
+    delete audio.dataset.job;
+  }
+}
+
+function settle() {
+  // Следующая фраза уже в очереди — не отпускаем приглушение между ними.
+  if (!current && queue.length === 0) setSpeaking(false);
+}
+
+/** Фраза закончилась (или сторож решил, что закончилась). */
+function finishJob(job: Job, callEnd: boolean) {
+  if (job.state === "done") return;
+  const wasCurrent = current === job;
+  job.state = "done";
+  clearJob(job);
+  job.abort?.abort();
+  if (wasCurrent) {
+    silence(job);
+    current = null;
+  } else {
+    queue = queue.filter((item) => item !== job);
+  }
+  settle();
+  if (callEnd) job.onEnd?.();
+  pump();
+}
+
+function speakBrowserJob(job: Job) {
+  if (job.state === "done") return;
+  const synth = typeof window !== "undefined" ? window.speechSynthesis : null;
+  if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
+    finishJob(job, true);
+    return;
+  }
+  // Марина больше не нужна — её mp3 уже не включим.
+  silence(job);
+  job.browser = true;
+  clearJob(job);
+  synth.cancel();
+  const utterance = new SpeechSynthesisUtterance(job.text);
+  utterance.lang = "ru-RU";
+  utterance.rate = 0.95;
+  utterance.onstart = () => setSpeaking(true);
+  utterance.onend = () => finishJob(job, true);
+  utterance.onerror = () => finishJob(job, true);
+  // Chrome теряет onend у собранных сборщиком мусора фраз — держим ссылку.
+  (job as Job & { utterance?: SpeechSynthesisUtterance }).utterance = utterance;
+  setSpeaking(true);
+  synth.speak(utterance);
+  later(
+    job,
+    () => finishJob(job, true),
+    estimateSpeechMs(job.text) * 1.6 + PHRASE_GUARD_SLACK_MS,
+  );
+}
+
+function playBlob(job: Job, blob: Blob, attempt: number) {
+  if (job.state === "done") return;
+  const audio = ensureVoiceElement();
+  if (job.url) URL.revokeObjectURL(job.url);
+  const url = URL.createObjectURL(blob);
+  job.url = url;
+  audio.pause();
+  audio.dataset.text = job.text;
+  audio.dataset.job = "1";
+  audio.src = url;
+  let started = false;
+  const guard = () => {
+    const seconds = Number.isFinite(audio.duration) ? audio.duration : 0;
+    const ms =
+      (seconds > 0 ? seconds * 1000 : estimateSpeechMs(job.text)) +
+      PHRASE_GUARD_SLACK_MS;
+    later(job, () => finishJob(job, true), ms);
+  };
+  audio.onplaying = () => {
+    if (job.state === "done") return;
+    setSpeaking(true);
+    if (!started) {
+      started = true;
+      guard();
+    }
+  };
+  audio.onended = () => finishJob(job, true);
+  audio.onerror = () => {
+    if (job.state === "done") return;
+    if (started) finishJob(job, true);
+    else if (attempt < PLAY_RETRIES) retry();
+    else speakBrowserJob(job);
+  };
+  const retry = () => {
+    audio.onerror = null;
+    audio.onplaying = null;
+    audio.onended = null;
+    audio.pause();
+    clearJob(job);
+    later(job, () => playBlob(job, blob, attempt + 1), 250);
+  };
+  // play() так и не запустил звук (зависла загрузка) — повтор или браузер.
+  later(
+    job,
+    () => {
+      if (started || job.state === "done") return;
+      if (attempt < PLAY_RETRIES) retry();
+      else speakBrowserJob(job);
+    },
+    5000,
+  );
+  audio.play().then(
+    () => undefined,
+    (error: unknown) => {
+      if (job.state === "done" || audio.dataset.job !== "1") return;
+      const name = (error as { name?: string } | null)?.name;
+      if (name === "NotAllowedError") {
+        // Жеста ещё не было — разблокируем на следующем, сейчас браузером.
+        voiceUnlocked = false;
+        armSpeechUnlock();
+        speakBrowserJob(job);
+      } else if (attempt < PLAY_RETRIES) retry();
+      else speakBrowserJob(job);
+    },
+  );
+}
+
+function startJob(job: Job) {
+  job.state = "playing";
+  if (!job.blob) {
+    speakBrowserJob(job);
+    return;
+  }
+  // Марина не пришла за TTS_WAIT_MS — говорим браузером, чтобы не молчать.
+  later(job, () => speakBrowserJob(job), TTS_WAIT_MS);
+  void job.blob.then((blob) => {
+    if (job.state !== "playing" || job.browser) return;
+    clearJob(job);
+    if (blob) playBlob(job, blob, 0);
+    else speakBrowserJob(job);
+  });
+}
+
+function pump() {
+  if (current || queue.length === 0) return;
+  const job = queue.shift()!;
+  current = job;
+  startJob(job);
+}
+
+/** Оборвать всё (без тега) или только фразы с этим тегом. onEnd не зовётся. */
+export function stopSpeech(tag?: string): void {
   if (typeof window === "undefined") return;
-  generation += 1;
-  releaseAudio();
-  window.speechSynthesis?.cancel();
-  setSpeaking(false);
+  const victims = [...(current ? [current] : []), ...queue].filter(
+    (job) => tag === undefined || job.tag === tag,
+  );
+  for (const job of victims) {
+    if (job.state === "done") continue;
+    job.state = "done";
+    clearJob(job);
+    job.abort?.abort();
+    if (job === current) {
+      silence(job);
+      current = null;
+    }
+  }
+  queue = queue.filter((job) => job.state !== "done");
+  if (tag === undefined) {
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      // нет синтеза
+    }
+  }
+  settle();
+  pump();
 }
 
+/**
+ * Сказать фразу. По умолчанию — в очередь за текущей; `interrupt` обрывает
+ * всё, что звучит и ждёт. onEnd вызывается не больше одного раза, когда
+ * фраза доиграла (или сторож решил, что доиграла); при отмене — нет.
+ */
 export function speakRussian(
   text: string,
   onEnd?: () => void,
   tts?: TtsAuth | null,
+  options: SpeakOptions = {},
 ): boolean {
   if (typeof window === "undefined") return false;
-  stopSpeech();
-  if (!tts || typeof Audio === "undefined" || typeof fetch === "undefined") {
-    return speakBrowser(text, onEnd);
-  }
-
-  const mine = generation;
-  let finished = false;
-  let fellBack = false;
-  const finish = () => {
-    if (finished) return;
-    finished = true;
-    onEnd?.();
+  if (options.interrupt) stopSpeech();
+  const canFetch =
+    Boolean(tts) &&
+    typeof Audio !== "undefined" &&
+    typeof fetch !== "undefined";
+  if (!canFetch && !window.speechSynthesis) return false;
+  const abort = canFetch ? new AbortController() : null;
+  const job: Job = {
+    text,
+    tts: tts ?? null,
+    tag: options.tag ?? null,
+    onEnd,
+    abort,
+    // Качаем сразу, даже если фраза ждёт в очереди.
+    blob:
+      canFetch && tts && abort
+        ? fetchSpeech(text, tts, abort.signal).catch(() => null)
+        : null,
+    state: "queued",
+    timers: [],
+    url: null,
+    browser: false,
   };
-  const fallback = () => {
-    if (mine !== generation || fellBack) return;
-    fellBack = true;
-    releaseAudio();
-    if (!speakBrowser(text, finish)) finish();
-  };
-
-  const abort = new AbortController();
-  activeAbort = abort;
-  const slow = window.setTimeout(fallback, TTS_WAIT_MS);
-
-  void fetchSpeech(text, tts, abort.signal)
-    .then(async (blob) => {
-      if (mine !== generation || fellBack) return;
-      window.clearTimeout(slow);
-      const url = URL.createObjectURL(blob);
-      const audio = ensureVoiceElement();
-      audio.pause();
-      audio.dataset.text = text;
-      audio.src = url;
-      activeUrl = url;
-      activeAudio = audio;
-      let playing = false;
-      audio.onplaying = () => {
-        playing = true;
-        setSpeaking(true);
-      };
-      audio.onended = () => {
-        if (mine !== generation) return;
-        releaseAudio();
-        finish();
-      };
-      audio.onerror = () => {
-        if (playing) {
-          releaseAudio();
-          finish();
-        } else fallback();
-      };
-      // Автоплей может быть запрещён — тогда говорит браузер.
-      await audio.play().catch(() => {
-        // Жеста ещё не было — разблокируем на следующем и говорим браузером.
-        voiceUnlocked = false;
-        armSpeechUnlock();
-        fallback();
-      });
-    })
-    .catch(() => {
-      window.clearTimeout(slow);
-      fallback();
-    });
+  queue.push(job);
+  pump();
   return true;
 }
 
@@ -272,4 +440,17 @@ export function prewarmSpeech(tts: TtsAuth): void {
     body: JSON.stringify(tts),
     keepalive: true,
   }).catch(() => undefined);
+}
+
+/** Только для тестов. */
+export function resetSpeechForTests(): void {
+  for (const job of [...(current ? [current] : []), ...queue]) clearJob(job);
+  queue = [];
+  current = null;
+  voiceElement = null;
+  voiceUnlocked = false;
+  unlockArmed = false;
+  blobCache.clear();
+  speaking = false;
+  speakingListeners.clear();
 }

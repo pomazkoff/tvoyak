@@ -30,6 +30,8 @@ vi.mock("@/components/game/speech", () => ({
 import {
   DEFAULT_MUSIC_VOLUME,
   QUESTION_VOLUME_FACTOR,
+  STALL_MS,
+  WATCHDOG_MS,
   attachBackgroundMusic,
   getMusicSnapshotForTests,
   resetBackgroundMusicForTests,
@@ -45,7 +47,10 @@ class FakeAudio {
   volume = 0;
   paused = true;
   src = "";
+  loop = false;
+  currentTime = 0;
   dataset: Record<string, string> = {};
+  listeners: Record<string, Listener[]> = {};
   parentNode: { removeChild: (node: FakeAudio) => void } | null;
   play = vi.fn(() => {
     this.paused = false;
@@ -54,8 +59,11 @@ class FakeAudio {
   pause = vi.fn(() => {
     this.paused = true;
   });
-  addEventListener() {
-    return undefined;
+  addEventListener(type: string, fn: Listener) {
+    (this.listeners[type] ??= []).push(fn);
+  }
+  fire(type: string) {
+    for (const fn of [...(this.listeners[type] ?? [])]) fn();
   }
   constructor() {
     this.parentNode = {
@@ -112,29 +120,45 @@ function installDom() {
         (item) => item !== fn,
       );
     },
-    setTimeout: (handler: TimerHandler, timeout?: number, ...args: unknown[]) =>
-      setTimeout(handler, timeout, ...args),
+    setTimeout: (handler: () => void, timeout?: number) =>
+      setTimeout(handler, timeout),
     clearTimeout: (id: ReturnType<typeof setTimeout>) => clearTimeout(id),
-    requestAnimationFrame: (step: (now: number) => void) => {
-      step(performance.now() + 10_000);
-      return 1;
-    },
-    cancelAnimationFrame: () => undefined,
+    setInterval: (handler: () => void, timeout?: number) =>
+      setInterval(handler, timeout),
+    clearInterval: (id: ReturnType<typeof setInterval>) => clearInterval(id),
   });
-  vi.stubGlobal("performance", { now: () => 0 });
+  vi.stubGlobal("performance", { now: () => Date.now() });
 }
 
 async function flush() {
   await Promise.resolve();
   await Promise.resolve();
+  await Promise.resolve();
+}
+
+/** Дать доиграть затуханию громкости (FADE_MS = 900). */
+async function settle(ms = 1000) {
+  await flush();
+  vi.advanceTimersByTime(ms);
+  await flush();
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "setInterval",
+      "clearInterval",
+      "Date",
+    ],
+  });
   speech.reset();
   installDom();
 });
 
 afterEach(() => {
+  vi.clearAllTimers();
   resetBackgroundMusicForTests();
   speech.reset();
   vi.unstubAllGlobals();
@@ -216,7 +240,6 @@ describe("возобновление фоновой музыки", () => {
   });
 
   it("снимает слушатели visibilitychange и pageshow после ухода со страницы", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const detach = attachBackgroundMusic();
     await flush();
     expect(documentListeners.visibilitychange).toHaveLength(1);
@@ -233,13 +256,13 @@ describe("возобновление фоновой музыки", () => {
 describe("громкость во время вопроса", () => {
   it("на текстовом вопросе продолжает играть тише, не ставя на паузу", async () => {
     attachBackgroundMusic();
-    await flush();
+    await settle();
     expect(lastAudio!.paused).toBe(false);
     expect(lastAudio!.volume).toBeCloseTo(DEFAULT_MUSIC_VOLUME);
 
     lastAudio!.play.mockClear();
     setBackgroundMusicFlags({ duringQuestion: true });
-    await flush();
+    await settle();
 
     expect(lastAudio!.paused).toBe(false);
     expect(lastAudio!.play).not.toHaveBeenCalled();
@@ -252,7 +275,7 @@ describe("громкость во время вопроса", () => {
     attachBackgroundMusic();
     await flush();
     setBackgroundMusicFlags({ duringQuestion: true, suppressed: true });
-    await flush();
+    await settle();
     expect(lastAudio!.paused).toBe(true);
     expect(lastAudio!.volume).toBeCloseTo(0);
   });
@@ -261,10 +284,139 @@ describe("громкость во время вопроса", () => {
     attachBackgroundMusic();
     await flush();
     setBackgroundMusicFlags({ duringQuestion: true });
-    await flush();
+    await settle();
     setBackgroundMusicFlags({ duringQuestion: false });
-    await flush();
+    await settle();
     expect(lastAudio!.paused).toBe(false);
     expect(lastAudio!.volume).toBeCloseTo(DEFAULT_MUSIC_VOLUME);
+  });
+});
+
+describe("сторож фона", () => {
+  it("снова включает фон, который поставила на паузу система", async () => {
+    attachBackgroundMusic();
+    await settle();
+    lastAudio!.paused = true; // ролик/голос/звонок на ТВ поставил паузу
+    lastAudio!.play.mockClear();
+    vi.advanceTimersByTime(WATCHDOG_MS);
+    await flush();
+    expect(lastAudio!.play).toHaveBeenCalledTimes(1);
+    expect(lastAudio!.paused).toBe(false);
+  });
+
+  it("не перебивает голос ведущего, а поднимает фон после фразы", async () => {
+    attachBackgroundMusic();
+    await settle();
+    speech.setSpeaking(true);
+    lastAudio!.paused = true; // Safari/ТВ: голос забрал звук
+    lastAudio!.play.mockClear();
+    vi.advanceTimersByTime(WATCHDOG_MS * 3);
+    await flush();
+    expect(lastAudio!.play).not.toHaveBeenCalled();
+    speech.setSpeaking(false);
+    await flush();
+    expect(lastAudio!.play).toHaveBeenCalledTimes(1);
+  });
+
+  it("не трогает фон на вопросе с треком", async () => {
+    attachBackgroundMusic();
+    await settle();
+    setBackgroundMusicFlags({ suppressed: true, duringQuestion: true });
+    await settle();
+    lastAudio!.play.mockClear();
+    vi.advanceTimersByTime(WATCHDOG_MS * 5);
+    await flush();
+    expect(lastAudio!.play).not.toHaveBeenCalled();
+    expect(lastAudio!.paused).toBe(true);
+  });
+
+  it("переключает трек, если воспроизведение зависло", async () => {
+    attachBackgroundMusic();
+    await settle();
+    const first = lastAudio!.src;
+    lastAudio!.currentTime = 12;
+    vi.advanceTimersByTime(WATCHDOG_MS);
+    // currentTime больше не растёт (сеть), хотя paused === false
+    vi.advanceTimersByTime(STALL_MS + WATCHDOG_MS * 2);
+    await flush();
+    expect(lastAudio!.src).not.toBe(first);
+  });
+
+  it("в конце трека берёт следующий и играет дальше", async () => {
+    attachBackgroundMusic();
+    await settle();
+    const first = lastAudio!.src;
+    lastAudio!.paused = true;
+    lastAudio!.play.mockClear();
+    lastAudio!.fire("ended");
+    await flush();
+    expect(lastAudio!.src).not.toBe(first);
+    expect(lastAudio!.play).toHaveBeenCalled();
+  });
+
+  it("AbortError не включает «Нажмите — музыка», сторож повторяет play", async () => {
+    attachBackgroundMusic();
+    await settle();
+    lastAudio!.paused = true;
+    const abort = Object.assign(new Error("interrupted"), {
+      name: "AbortError",
+    });
+    lastAudio!.play.mockImplementationOnce(() => Promise.reject(abort));
+    vi.advanceTimersByTime(WATCHDOG_MS);
+    await flush();
+    expect(getMusicSnapshotForTests().blocked).toBe(false);
+    vi.advanceTimersByTime(WATCHDOG_MS);
+    await flush();
+    expect(lastAudio!.paused).toBe(false);
+  });
+
+  it("после запрета автоплея любой жест на странице включает фон", async () => {
+    const denied = Object.assign(new Error("denied"), {
+      name: "NotAllowedError",
+    });
+    installDom();
+    attachBackgroundMusic();
+    lastAudio!.play.mockImplementation(() => Promise.reject(denied));
+    await flush();
+    lastAudio!.paused = true;
+    vi.advanceTimersByTime(WATCHDOG_MS);
+    await flush();
+    expect(getMusicSnapshotForTests().blocked).toBe(true);
+    // Первый жест браузер не засчитал — слушатель остаётся.
+    emit(windowListeners, "pointerdown");
+    await flush();
+    expect(windowListeners.pointerdown?.length).toBe(1);
+    lastAudio!.play.mockImplementation(() => {
+      lastAudio!.paused = false;
+      return Promise.resolve();
+    });
+    emit(windowListeners, "keydown");
+    await flush();
+    expect(getMusicSnapshotForTests().blocked).toBe(false);
+    expect(lastAudio!.paused).toBe(false);
+    expect(windowListeners.pointerdown ?? []).toHaveLength(0);
+  });
+
+  it("затухание в ноль не ставит паузу, если фон снова нужен", async () => {
+    attachBackgroundMusic();
+    await settle();
+    setBackgroundMusicFlags({ suppressed: true });
+    vi.advanceTimersByTime(200);
+    setBackgroundMusicFlags({ suppressed: false });
+    await settle(2000);
+    expect(lastAudio!.paused).toBe(false);
+    expect(lastAudio!.volume).toBeCloseTo(DEFAULT_MUSIC_VOLUME);
+  });
+
+  it("после ухода со страницы сторож останавливается", async () => {
+    const detach = attachBackgroundMusic();
+    await settle();
+    detach();
+    vi.advanceTimersByTime(1500);
+    await settle();
+    lastAudio!.play.mockClear();
+    vi.advanceTimersByTime(WATCHDOG_MS * 5);
+    await flush();
+    expect(lastAudio!.play).not.toHaveBeenCalled();
   });
 });

@@ -79,7 +79,7 @@ export function RemoteStage({
     if (!voice || !prompt || !questionId) return;
     if (spoken.current === questionId) return;
     spoken.current = questionId;
-    speakRussian(prompt, undefined, { code, playerToken });
+    speakRussian(prompt, undefined, { code, playerToken }, { interrupt: true });
   }, [game.phase, questionId, prompt, voice, code, playerToken]);
   useEffect(() => {
     if (!voice) stopSpeech();

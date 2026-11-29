@@ -125,9 +125,28 @@ let active = false;
 let suppressed = false;
 let duringQuestion = false;
 let blocked = false;
-let fadeFrame = 0;
+let playPending = false;
+let fadeTimer = 0;
+let fadeTarget: number | null = null;
+let watchdogTimer = 0;
+let errorStreak = 0;
+let errorTimer = 0;
+let lastTime = -1;
+let lastProgressAt = 0;
+let lastBlockedRetry = 0;
 let unlockArmed = false;
 let stopSpeakingSub: (() => void) | null = null;
+
+/** Сторож проверяет фон раз в секунду. */
+export const WATCHDOG_MS = 1000;
+/** Трек «играет», но currentTime стоит дольше этого — переключаем трек. */
+export const STALL_MS = 6000;
+/** Пока браузер не пускает звук без жеста — пробуем снова не чаще этого. */
+const BLOCKED_RETRY_MS = 5000;
+
+function clock(): number {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
 
 function currentSettings(): MusicSettings {
   if (!settings) settings = readSettings();
@@ -153,26 +172,47 @@ function nextTrack(): string {
   return queue.shift() ?? MUSIC_TRACKS[0];
 }
 
+/** Следующий трек (конец, битый файл, зависшая загрузка). */
+function advanceTrack() {
+  const element = audio;
+  if (!element) return;
+  element.src = nextTrack();
+  lastTime = -1;
+  lastProgressAt = clock();
+  if (goal() > 0) void tryPlay();
+}
+
 function ensureAudio(): HTMLAudioElement {
-  if (audio) return audio;
+  if (audio) {
+    // Разметку страницы перерисовали целиком — возвращаем тот же элемент.
+    if (audio.isConnected === false) document.body.appendChild(audio);
+    return audio;
+  }
   const element = document.createElement("audio");
   element.id = "host-music";
   element.hidden = true;
   // Ничего не качаем заранее: трек (1–4 МБ) грузится только после play(),
   // то есть после первого клика, а не при открытии главной на телефоне.
   element.preload = "none";
+  element.loop = false;
   element.volume = 0;
   element.dataset.role = "background-music";
   element.src = nextTrack();
-  element.addEventListener("ended", () => {
-    element.src = nextTrack();
-    void tryPlay();
-  });
-  // Битый файл — просто следующий трек, без шума в интерфейсе.
+  element.addEventListener("ended", () => advanceTrack());
+  // Битый файл или обрыв сети — следующий трек; подряд много ошибок —
+  // пауза 5 с, чтобы не крутить сеть впустую.
   element.addEventListener("error", () => {
     if (!active) return;
-    element.src = nextTrack();
-    void tryPlay();
+    errorStreak += 1;
+    window.clearTimeout(errorTimer);
+    errorTimer = window.setTimeout(
+      () => advanceTrack(),
+      errorStreak > MUSIC_TRACKS.length ? 5000 : 200,
+    );
+  });
+  element.addEventListener("playing", () => {
+    errorStreak = 0;
+    publish();
   });
   element.addEventListener("play", publish);
   element.addEventListener("pause", publish);
@@ -195,24 +235,27 @@ function goal(): number {
 
 let unlockHandler: (() => void) | null = null;
 
+/**
+ * Браузер не дал включить звук: ждём ЛЮБОГО жеста на странице. Слушатель
+ * снимается только когда play() действительно прошёл — жест, который
+ * браузер не засчитал, не «съедает» разблокировку.
+ */
 function armUnlock() {
   if (unlockArmed || typeof window === "undefined") return;
   unlockArmed = true;
   const unlock = () => {
-    disarmUnlock();
     if (goal() > 0) void tryPlay();
   };
   unlockHandler = unlock;
-  window.addEventListener("pointerdown", unlock, true);
-  window.addEventListener("keydown", unlock, true);
-  window.addEventListener("touchend", unlock, true);
+  for (const type of UNLOCK_EVENTS) window.addEventListener(type, unlock, true);
 }
+
+const UNLOCK_EVENTS = ["pointerdown", "keydown", "touchend", "click"] as const;
 
 function disarmUnlock() {
   if (!unlockHandler || typeof window === "undefined") return;
-  window.removeEventListener("pointerdown", unlockHandler, true);
-  window.removeEventListener("keydown", unlockHandler, true);
-  window.removeEventListener("touchend", unlockHandler, true);
+  for (const type of UNLOCK_EVENTS)
+    window.removeEventListener(type, unlockHandler, true);
   unlockHandler = null;
   unlockArmed = false;
 }
@@ -223,41 +266,70 @@ async function tryPlay(): Promise<void> {
     fadeTo(goal());
     return;
   }
+  // Один play() за раз: повторный вызов до ответа браузера только
+  // порождал AbortError.
+  if (playPending) return;
+  playPending = true;
   try {
     await element.play();
     blocked = false;
-    publish();
+    disarmUnlock();
+    lastProgressAt = clock();
+    // Пока ждали play(), цель могла уйти в ноль (вопрос с треком).
     fadeTo(goal());
-  } catch {
-    // NotAllowedError: ждём первого взаимодействия со страницей.
-    blocked = true;
+  } catch (error) {
+    const name = (error as { name?: string } | null)?.name;
+    if (name === "NotAllowedError" || name === undefined || name === "Error") {
+      // Автоплей запрещён: кнопка «Нажмите — музыка», ждём жеста.
+      blocked = true;
+      lastBlockedRetry = clock();
+      armUnlock();
+    }
+    // AbortError / NotSupportedError: play() перебили сменой трека или
+    // паузой — сторож повторит сам через секунду.
+  } finally {
+    playPending = false;
     publish();
-    armUnlock();
   }
 }
 
+function setElementVolume(element: HTMLAudioElement, value: number) {
+  try {
+    element.volume = Math.min(1, Math.max(0, value));
+  } catch {
+    // iOS не даёт менять громкость — тогда только пауза/плей.
+  }
+}
+
+/**
+ * Плавная громкость на таймере, не на requestAnimationFrame: rAF не
+ * тикает в скрытой вкладке и на части телевизоров, и затухание «в ноль»
+ * зависало посередине. Пауза в конце затухания — только если цель всё ещё
+ * ноль (иначе гонка «затухание → снова играть» оставляла фон на паузе).
+ */
 function fadeTo(target: number) {
   const element = audio;
   if (!element) return;
-  window.cancelAnimationFrame(fadeFrame);
+  if (fadeTimer && fadeTarget === target) return;
+  window.clearTimeout(fadeTimer);
+  fadeTimer = 0;
+  fadeTarget = target;
   const from = element.volume;
-  const started = performance.now();
+  const started = clock();
   const distance = Math.abs(target - from);
   const duration = Math.max(120, FADE_MS * Math.min(1, distance / 0.2));
-  const step = (now: number) => {
-    const progress = Math.min(1, (now - started) / duration);
-    try {
-      element.volume = from + (target - from) * progress;
-    } catch {
-      // iOS не даёт менять громкость — тогда только пауза/плей.
-    }
+  const step = () => {
+    const progress = Math.min(1, (clock() - started) / duration);
+    setElementVolume(element, from + (target - from) * progress);
     if (progress < 1) {
-      fadeFrame = window.requestAnimationFrame(step);
+      fadeTimer = window.setTimeout(step, 40);
       return;
     }
-    if (target === 0 && !element.paused) element.pause();
+    fadeTimer = 0;
+    fadeTarget = null;
+    if (target === 0 && goal() === 0 && !element.paused) element.pause();
   };
-  fadeFrame = window.requestAnimationFrame(step);
+  step();
 }
 
 function apply() {
@@ -266,6 +338,56 @@ function apply() {
   if (target > 0) void tryPlay();
   else if (audio) fadeTo(0);
   publish();
+}
+
+/**
+ * Сторож: раз в секунду сверяет «должно играть» с тем, что на самом деле.
+ * Ловит паузу от системы (голос, ролик, звонок, другая вкладка), зависшую
+ * загрузку трека и громкость, застрявшую не на своём уровне.
+ */
+export function musicWatchdogTick(): void {
+  if (!active || typeof window === "undefined") return;
+  const element = audio;
+  const target = goal();
+  if (target <= 0) {
+    if (element && !element.paused && !fadeTimer) fadeTo(0);
+    return;
+  }
+  if (
+    typeof document !== "undefined" &&
+    document.visibilityState === "hidden"
+  ) {
+    return;
+  }
+  const now = clock();
+  if (!element || element.paused) {
+    // Пока звучит голос, на ТВ/Safari play() фона может перебить Марину —
+    // поднимем после фразы (onHostVoiceChanged).
+    if (isSpeaking()) return;
+    if (blocked && now - lastBlockedRetry < BLOCKED_RETRY_MS) return;
+    if (blocked) lastBlockedRetry = now;
+    void tryPlay();
+    return;
+  }
+  if (element.currentTime !== lastTime) {
+    lastTime = element.currentTime;
+    lastProgressAt = now;
+  } else if (now - lastProgressAt > STALL_MS) {
+    advanceTrack();
+    return;
+  }
+  if (!fadeTimer && Math.abs(element.volume - target) > 0.005) fadeTo(target);
+}
+
+function armWatchdog() {
+  if (watchdogTimer || typeof window === "undefined") return;
+  watchdogTimer = window.setInterval(musicWatchdogTick, WATCHDOG_MS);
+}
+
+function disarmWatchdog() {
+  if (!watchdogTimer || typeof window === "undefined") return;
+  window.clearInterval(watchdogTimer);
+  watchdogTimer = 0;
 }
 
 function subscribe(listener: () => void) {
@@ -347,8 +469,9 @@ function disarmForeground() {
 }
 
 /**
- * Включает плеер на вкладке: подписка на голос и возврат вкладки в фокус.
- * Хук вызывает это на монтировании; тесты — напрямую, без React.
+ * Включает плеер на вкладке: подписка на голос, возврат вкладки в фокус и
+ * сторож. Хук вызывает это на монтировании; тесты — напрямую, без React.
+ * Плеер — синглтон модуля: ремаунт экрана и смена фаз его не пересоздают.
  */
 export function attachBackgroundMusic(): () => void {
   users += 1;
@@ -358,6 +481,7 @@ export function attachBackgroundMusic(): () => void {
     stopSpeakingSub = subscribeSpeaking(onHostVoiceChanged);
   }
   armForeground();
+  armWatchdog();
   apply();
   return () => {
     users -= 1;
@@ -370,6 +494,8 @@ export function attachBackgroundMusic(): () => void {
       stopSpeakingSub?.();
       stopSpeakingSub = null;
       disarmForeground();
+      disarmWatchdog();
+      disarmUnlock();
       apply();
     }, HANDOFF_MS);
   };
@@ -379,8 +505,10 @@ export function attachBackgroundMusic(): () => void {
 export function resetBackgroundMusicForTests(): void {
   if (typeof window !== "undefined") {
     window.clearTimeout(releaseTimer);
-    window.cancelAnimationFrame(fadeFrame);
+    window.clearTimeout(fadeTimer);
+    window.clearTimeout(errorTimer);
   }
+  disarmWatchdog();
   stopSpeakingSub?.();
   stopSpeakingSub = null;
   disarmForeground();
@@ -392,7 +520,14 @@ export function resetBackgroundMusicForTests(): void {
   suppressed = false;
   duringQuestion = false;
   blocked = false;
-  fadeFrame = 0;
+  playPending = false;
+  fadeTimer = 0;
+  fadeTarget = null;
+  errorStreak = 0;
+  errorTimer = 0;
+  lastTime = -1;
+  lastProgressAt = 0;
+  lastBlockedRetry = 0;
   users = 0;
   releaseTimer = 0;
   settings = null;

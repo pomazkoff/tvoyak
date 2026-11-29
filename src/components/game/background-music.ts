@@ -38,6 +38,8 @@ export const DEFAULT_MUSIC_VOLUME = 0.18;
 const STORAGE_KEY = "tvoyak:music";
 /** Во сколько раз тише музыка под голосом ведущего. */
 const DUCK_FACTOR = 0.3;
+/** Приглушение фона на текстовом и картиночном вопросе (50–60% от обычного). */
+export const QUESTION_VOLUME_FACTOR = 0.55;
 const FADE_MS = 900;
 
 export type MusicSettings = { on: boolean; volume: number };
@@ -89,16 +91,19 @@ function writeSettings(settings: MusicSettings) {
   }
 }
 
-/** Целевая громкость с учётом кнопки, медиа-вопроса и голоса ведущего. */
+/** Целевая громкость с учётом кнопки, медиа-вопроса, фазы вопроса и голоса. */
 export function targetVolume(input: {
   on: boolean;
   volume: number;
   active: boolean;
   suppressed: boolean;
   speaking: boolean;
+  duringQuestion?: boolean;
 }): number {
   if (!input.on || !input.active || input.suppressed) return 0;
-  return input.volume * (input.speaking ? DUCK_FACTOR : 1);
+  const bed =
+    input.volume * (input.duringQuestion ? QUESTION_VOLUME_FACTOR : 1);
+  return bed * (input.speaking ? DUCK_FACTOR : 1);
 }
 
 function shuffled<T>(items: readonly T[]): T[] {
@@ -118,6 +123,7 @@ let audio: HTMLAudioElement | null = null;
 let queue: string[] = [];
 let active = false;
 let suppressed = false;
+let duringQuestion = false;
 let blocked = false;
 let fadeFrame = 0;
 let unlockArmed = false;
@@ -182,6 +188,7 @@ function goal(): number {
     volume,
     active,
     suppressed,
+    duringQuestion,
     speaking: isSpeaking(),
   });
 }
@@ -359,6 +366,7 @@ export function attachBackgroundMusic(): () => void {
       if (users > 0) return;
       active = false;
       suppressed = false;
+      duringQuestion = false;
       stopSpeakingSub?.();
       stopSpeakingSub = null;
       disarmForeground();
@@ -382,6 +390,7 @@ export function resetBackgroundMusicForTests(): void {
   queue = [];
   active = false;
   suppressed = false;
+  duringQuestion = false;
   blocked = false;
   fadeFrame = 0;
   users = 0;
@@ -397,25 +406,31 @@ export function getMusicSnapshotForTests(): MusicSnapshot {
 
 /**
  * Включает фон на время жизни компонента (главная и экран ведущего).
- * `suppressed` — на экране вопрос с видео или треком: музыка плавно уходит
- * на паузу и возвращается потом. Плеер один на вкладку и переживает
- * клиентский переход «главная → /host», поэтому музыка не обрывается.
+ * `suppressed` — вопрос с видео или треком: музыка уходит на паузу до
+ * возврата на поле. `duringQuestion` — текстовый или картиночный вопрос:
+ * фон играет тише (QUESTION_VOLUME_FACTOR), под голосом ведущего ещё тише.
+ * Плеер один на вкладку и переживает клиентский переход «главная → /host».
  * На страницах без этого хука (телефоны игроков) музыка гаснет.
  */
+export function setBackgroundMusicFlags(flags: {
+  suppressed?: boolean;
+  duringQuestion?: boolean;
+}): void {
+  if (flags.suppressed !== undefined) suppressed = flags.suppressed;
+  if (flags.duringQuestion !== undefined) duringQuestion = flags.duringQuestion;
+  apply();
+}
+
 export function useBackgroundMusic({
   suppressed: hold,
+  duringQuestion: quiet = false,
 }: {
   suppressed: boolean;
+  duringQuestion?: boolean;
 }) {
   useEffect(() => attachBackgroundMusic(), []);
 
   useEffect(() => {
-    suppressed = hold;
-    apply();
-    return () => {
-      if (hold) {
-        suppressed = false;
-      }
-    };
-  }, [hold]);
+    setBackgroundMusicFlags({ suppressed: hold, duringQuestion: quiet });
+  }, [hold, quiet]);
 }

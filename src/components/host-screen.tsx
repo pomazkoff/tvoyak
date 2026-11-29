@@ -59,7 +59,7 @@ import { Panel, Shell } from "@/components/shell";
 import { FinaleLoop } from "@/components/game/finale-loop";
 import { InviteShare } from "@/components/game/invite-share";
 import { StyledQr } from "@/components/styled-qr";
-import { mediaPlaysSound } from "@/lib/game/music-pause";
+import { isQuestionMusicPhase, mediaPlaysSound } from "@/lib/game/music-pause";
 import {
   MEDIA_HOLD_SLACK_MS,
   questionReadMs,
@@ -217,8 +217,9 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
         )
       : null;
 
-  // Фоновая музыка: тихо в лобби и в игре, пауза на вопросах с видео и
-  // треком (до возврата на поле), под голосом ведущего — тише.
+  // Фоновая музыка: в лобби, на поле и в финале — обычная громкость;
+  // на текстовом и картиночном вопросе — тише; на вопросе с видео или
+  // треком — пауза до возврата на поле; под голосом ведущего ещё тише.
   const currentCell =
     match.status === "ready"
       ? match.board.find((cell) => cell.id === game?.current_question_id)
@@ -227,6 +228,7 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
     suppressed: Boolean(
       game && currentCell && mediaPlaysSound(currentCell, game.phase),
     ),
+    duringQuestion: Boolean(game && isQuestionMusicPhase(game.phase)),
   });
 
   const hostStartsMediaNow =

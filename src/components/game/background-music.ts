@@ -186,19 +186,28 @@ function goal(): number {
   });
 }
 
+let unlockHandler: (() => void) | null = null;
+
 function armUnlock() {
   if (unlockArmed || typeof window === "undefined") return;
   unlockArmed = true;
   const unlock = () => {
-    window.removeEventListener("pointerdown", unlock, true);
-    window.removeEventListener("keydown", unlock, true);
-    window.removeEventListener("touchend", unlock, true);
-    unlockArmed = false;
+    disarmUnlock();
     if (goal() > 0) void tryPlay();
   };
+  unlockHandler = unlock;
   window.addEventListener("pointerdown", unlock, true);
   window.addEventListener("keydown", unlock, true);
   window.addEventListener("touchend", unlock, true);
+}
+
+function disarmUnlock() {
+  if (!unlockHandler || typeof window === "undefined") return;
+  window.removeEventListener("pointerdown", unlockHandler, true);
+  window.removeEventListener("keydown", unlockHandler, true);
+  window.removeEventListener("touchend", unlockHandler, true);
+  unlockHandler = null;
+  unlockArmed = false;
 }
 
 async function tryPlay(): Promise<void> {
@@ -289,6 +298,104 @@ let users = 0;
 let releaseTimer = 0;
 
 /**
+ * Голос ведущего идёт из другого <audio> (#host-voice). На телевизорах,
+ * Safari и Android WebView это часто ставит фон на паузу. Пока фраза
+ * звучит, только приглушаем, если трек ещё играет — не вызываем play(),
+ * чтобы не перебить Марину. После речи — apply(): если цель > 0, фон
+ * снова запускается.
+ */
+function onHostVoiceChanged() {
+  if (isSpeaking()) {
+    if (audio && !audio.paused) fadeTo(goal());
+    return;
+  }
+  apply();
+}
+
+/** Вкладка снова видна: если музыке сейчас положено играть — пробуем play(). */
+function onPageForeground() {
+  if (
+    typeof document !== "undefined" &&
+    document.visibilityState === "hidden"
+  ) {
+    return;
+  }
+  if (goal() > 0) apply();
+}
+
+let foregroundArmed = false;
+
+function armForeground() {
+  if (foregroundArmed || typeof window === "undefined") return;
+  foregroundArmed = true;
+  document.addEventListener("visibilitychange", onPageForeground);
+  window.addEventListener("pageshow", onPageForeground);
+}
+
+function disarmForeground() {
+  if (!foregroundArmed || typeof window === "undefined") return;
+  foregroundArmed = false;
+  document.removeEventListener("visibilitychange", onPageForeground);
+  window.removeEventListener("pageshow", onPageForeground);
+}
+
+/**
+ * Включает плеер на вкладке: подписка на голос и возврат вкладки в фокус.
+ * Хук вызывает это на монтировании; тесты — напрямую, без React.
+ */
+export function attachBackgroundMusic(): () => void {
+  users += 1;
+  window.clearTimeout(releaseTimer);
+  active = true;
+  if (!stopSpeakingSub) {
+    stopSpeakingSub = subscribeSpeaking(onHostVoiceChanged);
+  }
+  armForeground();
+  apply();
+  return () => {
+    users -= 1;
+    window.clearTimeout(releaseTimer);
+    releaseTimer = window.setTimeout(() => {
+      if (users > 0) return;
+      active = false;
+      suppressed = false;
+      stopSpeakingSub?.();
+      stopSpeakingSub = null;
+      disarmForeground();
+      apply();
+    }, HANDOFF_MS);
+  };
+}
+
+/** Только для тестов: полный сброс плеера и слушателей. */
+export function resetBackgroundMusicForTests(): void {
+  if (typeof window !== "undefined") {
+    window.clearTimeout(releaseTimer);
+    window.cancelAnimationFrame(fadeFrame);
+  }
+  stopSpeakingSub?.();
+  stopSpeakingSub = null;
+  disarmForeground();
+  disarmUnlock();
+  if (audio?.parentNode) audio.parentNode.removeChild(audio);
+  audio = null;
+  queue = [];
+  active = false;
+  suppressed = false;
+  blocked = false;
+  fadeFrame = 0;
+  users = 0;
+  releaseTimer = 0;
+  settings = null;
+  snapshot = SERVER_SNAPSHOT;
+  listeners.clear();
+}
+
+export function getMusicSnapshotForTests(): MusicSnapshot {
+  return getSnapshot();
+}
+
+/**
  * Включает фон на время жизни компонента (главная и экран ведущего).
  * `suppressed` — на экране вопрос с видео или треком: музыка плавно уходит
  * на паузу и возвращается потом. Плеер один на вкладку и переживает
@@ -300,29 +407,7 @@ export function useBackgroundMusic({
 }: {
   suppressed: boolean;
 }) {
-  useEffect(() => {
-    users += 1;
-    window.clearTimeout(releaseTimer);
-    active = true;
-    if (!stopSpeakingSub) {
-      stopSpeakingSub = subscribeSpeaking(() => {
-        if (audio && !audio.paused) fadeTo(goal());
-      });
-    }
-    apply();
-    return () => {
-      users -= 1;
-      window.clearTimeout(releaseTimer);
-      releaseTimer = window.setTimeout(() => {
-        if (users > 0) return;
-        active = false;
-        suppressed = false;
-        stopSpeakingSub?.();
-        stopSpeakingSub = null;
-        apply();
-      }, HANDOFF_MS);
-    };
-  }, []);
+  useEffect(() => attachBackgroundMusic(), []);
 
   useEffect(() => {
     suppressed = hold;

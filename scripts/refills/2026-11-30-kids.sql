@@ -1,0 +1,12 @@
+-- «Детский рисунок», 30.11.2026 (№ 120–…); ИИ-рисунки без текста и логотипов (встроенная генерация).
+-- Аддитивно: задания ВЫКЛЮЧЕННЫМИ (enabled = false) — включает Илья на /admin/pictures.
+
+insert into public.question_bank (category, prompt, answer, variants, kind, image_url, curtain, value, picture, picture_spec, reveal_seconds, image_credit, image_license, image_page, enabled) values
+  ('Детский рисунок', 'Детский рисунок № 120: фильм.', 'Интерстеллар', array['Interstellar']::text[], 'image', '/pictures/k/16225b2eb47595038737.jpg', false, 400, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 121: мультфильм.', 'Ходячий замок', array['Ходячий замок Хаула', 'Howl''s Moving Castle']::text[], 'image', '/pictures/k/e411d30dc976c03539e5.jpg', false, 400, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 122: мультфильм.', 'Вольт', array['Bolt']::text[], 'image', '/pictures/k/bf0187dd3509f44a0534.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 123: мультфильм.', 'Рио', array['Rio']::text[], 'image', '/pictures/k/a24e016505c868533d8f.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 124: мультфильм.', 'Ральф', array['Ральф, ломающий интернет', 'Wreck-It Ralph', 'Ральф против интернета']::text[], 'image', '/pictures/k/1c80b555d2b637ad3bd8.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 125: мультфильм.', 'Иван Царевич и Серый Волк', array['Иван Царевич и Серый волк']::text[], 'image', '/pictures/k/67d38150e070c6054938.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 126: мультфильм.', 'Мегамозг', array['Megamind']::text[], 'image', '/pictures/k/4bc232b218fd4b2d9625.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false)
+on conflict (category, prompt) do nothing;

@@ -10,7 +10,7 @@ export function isLlmCheckEnabled(): boolean {
   return flag === "true" || flag === "1";
 }
 
-const DEFAULT_MODEL = "google/gemini-2.5-flash";
+const DEFAULT_MODEL = "google/gemini-3.6-flash";
 
 /**
  * Ключи по порядку: основной и запасной. Если основной отозван (401/403),

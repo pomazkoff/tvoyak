@@ -1,0 +1,12 @@
+-- «Детский рисунок», 04.12.2026 (№ 127–…); ИИ-рисунки без текста и логотипов (встроенная генерация).
+-- Аддитивно: задания ВЫКЛЮЧЕННЫМИ (enabled = false) — включает Илья на /admin/pictures.
+
+insert into public.question_bank (category, prompt, answer, variants, kind, image_url, curtain, value, picture, picture_spec, reveal_seconds, image_credit, image_license, image_page, enabled) values
+  ('Детский рисунок', 'Детский рисунок № 127: мультфильм.', 'Полярный экспресс', array['The Polar Express']::text[], 'image', '/pictures/k/640be42a589e99d58018.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 128: сказка.', 'Щелкунчик', array['Щелкунчик и Мышиный король', 'The Nutcracker']::text[], 'image', '/pictures/k/9eafa063718db5e4cd9e.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 129: мультфильм.', 'Тролли', array['Trolls']::text[], 'image', '/pictures/k/060bc7bfb789c8a50bbb.jpg', false, 200, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 130: мультфильм.', 'Монстры на каникулах', array['Hotel Transylvania', 'Монстры на каникулах 2']::text[], 'image', '/pictures/k/7893cd146c069befd34b.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 131: мультфильм.', 'Унесённые призраками', array['Унесенные призраками', 'Spirited Away']::text[], 'image', '/pictures/k/fdaa424dce9c558104f0.jpg', false, 400, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 132: фильм.', 'Пятый элемент', array['The Fifth Element']::text[], 'image', '/pictures/k/a3424aa6ebc3939d4711.jpg', false, 400, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 133: фильм.', 'Джуманджи', array['Jumanji', 'Джуманджи: Зов джунглей']::text[], 'image', '/pictures/k/3b30b3598f574cdb72db.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false)
+on conflict (category, prompt) do nothing;

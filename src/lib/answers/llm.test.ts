@@ -15,7 +15,7 @@ describe("judgeWithOpenRouter", () => {
   beforeEach(() => {
     process.env.OPENROUTER_API_KEY = "old-key";
     process.env.OPENROUTER_API_KEY_FALLBACK = "new-key";
-    process.env.OPENROUTER_MODEL = "google/gemini-2.5-flash";
+    process.env.OPENROUTER_MODEL = "google/gemini-3.6-flash";
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
   afterEach(() => {

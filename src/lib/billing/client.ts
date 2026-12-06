@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { supabaseFetch } from "@/lib/supabase/browser";
 
 let client: SupabaseClient | null = null;
 
@@ -18,6 +19,8 @@ export function getAuthSupabase(): SupabaseClient | null {
       detectSessionInUrl: true,
       flowType: "implicit",
     },
+    // Как у игрового клиента: при недоступном supabase.co — через /sb.
+    global: { fetch: supabaseFetch },
   });
   return client;
 }

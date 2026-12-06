@@ -11,8 +11,11 @@ import {
 import { normalizeRoomCode } from "@/lib/rooms/codes";
 import {
   getBrowserSupabase,
+  getSupabaseMode,
+  isProxyMode,
   isSupabaseConfigured,
 } from "@/lib/supabase/browser";
+import { matchPollDelay } from "@/lib/supabase/mode";
 import type { EffectRow, SurpriseRow } from "@/lib/game/surprises";
 import type { PlayerRow, RoomRow } from "@/lib/supabase/types";
 
@@ -69,7 +72,8 @@ export function requestMatchReload(): void {
 }
 
 const MATCH_RELOAD_EVENT = "tvoyak:match-reload";
-const POLL_MS = 3000;
+/** Опрос, пока предыдущий ещё идёт дольше этого, не копим. */
+const POLL_STUCK_MS = 8000;
 
 export function useMatch(code: string): MatchState {
   const [state, setState] = useState<MatchState>({ status: "loading" });
@@ -90,6 +94,8 @@ export function useMatch(code: string): MatchState {
     let shownVersion = -1;
     let ready = false;
     let lastFingerprint = "";
+    // Realtime подписан и живой. Пока нет — опрос идёт чаще.
+    let live = false;
 
     async function readRoom(): Promise<RoomRow | null | "error"> {
       // host_label и колонки «Вместе» появляются миграциями. Нет колонки —
@@ -222,7 +228,8 @@ export function useMatch(code: string): MatchState {
       setState({ status: "ready", room, ...snapshot });
       if (!roomId) {
         roomId = room.id;
-        subscribe(room.id);
+        // Через прокси вебсокет не пройдёт: остаёмся на частом опросе.
+        if (!isProxyMode()) subscribe(room.id);
       }
     }
 
@@ -249,19 +256,42 @@ export function useMatch(code: string): MatchState {
       );
       // После переподключения сокета могли пропустить события — перечитываем.
       nextChannel.subscribe((status) => {
-        if (status === "SUBSCRIBED") onChange();
+        live = status === "SUBSCRIBED";
+        if (live) onChange();
       });
       if (cancelled) void supabase.removeChannel(nextChannel);
       else channel = nextChannel;
     }
 
     reloadRef.current = refresh;
-    void refresh().catch(() => undefined);
+    // Режим (напрямую или через прокси) выбирается до первого чтения.
+    void getSupabaseMode()
+      .then(() => refresh())
+      .catch(() => undefined);
 
-    // Страховка, если realtime не доставил событие или сокет уснул.
-    const poll = setInterval(() => {
-      void refresh().catch(() => undefined);
-    }, POLL_MS);
+    // Страховка, если realtime не доставил событие или сокет уснул; без
+    // realtime это основной способ узнать о ходах.
+    let poll: ReturnType<typeof setTimeout> | undefined;
+    let polling = 0;
+    const schedule = () => {
+      poll = setTimeout(
+        () => {
+          if (cancelled) return;
+          // Медленная сеть: не наслаиваем опросы друг на друга.
+          if (!polling || Date.now() - polling > POLL_STUCK_MS) {
+            polling = Date.now();
+            void refresh()
+              .catch(() => undefined)
+              .finally(() => {
+                polling = 0;
+              });
+          }
+          schedule();
+        },
+        matchPollDelay(live, document.visibilityState === "hidden"),
+      );
+    };
+    schedule();
     const onWake = () => {
       if (document.visibilityState === "visible")
         void refresh().catch(() => undefined);
@@ -274,7 +304,7 @@ export function useMatch(code: string): MatchState {
 
     return () => {
       cancelled = true;
-      clearInterval(poll);
+      if (poll) clearTimeout(poll);
       window.removeEventListener(MATCH_RELOAD_EVENT, onRequest);
       window.removeEventListener("focus", onRequest);
       window.removeEventListener("online", onRequest);

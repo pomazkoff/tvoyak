@@ -1,12 +1,151 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  MODE_OVERRIDE_KEY,
+  MODE_SESSION_KEY,
+  overrideFromSearch,
+  parseMode,
+  pickMode,
+  probeDirect,
+  toProxyUrl,
+  type SupabaseMode,
+} from "@/lib/supabase/mode";
 
 let client: SupabaseClient | null = null;
+let modePromise: Promise<SupabaseMode> | null = null;
+let currentMode: SupabaseMode | null = null;
+let manual = false;
+let reprobe: Promise<void> | null = null;
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   );
+}
+
+function readStorage(storage: () => Storage, key: string): string | null {
+  try {
+    return storage().getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(
+  storage: () => Storage,
+  key: string,
+  value: string | null,
+): void {
+  try {
+    if (value === null) storage().removeItem(key);
+    else storage().setItem(key, value);
+  } catch {
+    // Приватный режим без хранилища — просто не запоминаем.
+  }
+}
+
+function manualMode(): SupabaseMode | null {
+  const fromUrl = overrideFromSearch(window.location.search);
+  if (fromUrl === "clear") {
+    writeStorage(() => localStorage, MODE_OVERRIDE_KEY, null);
+    writeStorage(() => sessionStorage, MODE_SESSION_KEY, null);
+    return null;
+  }
+  if (fromUrl) {
+    writeStorage(() => localStorage, MODE_OVERRIDE_KEY, fromUrl);
+    return fromUrl;
+  }
+  return parseMode(readStorage(() => localStorage, MODE_OVERRIDE_KEY));
+}
+
+function setMode(mode: SupabaseMode): SupabaseMode {
+  currentMode = mode;
+  return mode;
+}
+
+/** Режим доступа к Supabase для этой вкладки (проба один раз). */
+export function getSupabaseMode(): Promise<SupabaseMode> {
+  if (modePromise) return modePromise;
+  if (typeof window === "undefined") return Promise.resolve("direct");
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const forced = manualMode();
+  manual = forced !== null;
+  const picked = pickMode(
+    forced,
+    parseMode(readStorage(() => sessionStorage, MODE_SESSION_KEY)),
+  );
+  if (picked !== "probe") {
+    modePromise = Promise.resolve(setMode(picked));
+    return modePromise;
+  }
+  modePromise = probeDirect(url, window.fetch.bind(window)).then((ok) => {
+    const mode: SupabaseMode = ok ? "direct" : "proxy";
+    writeStorage(() => sessionStorage, MODE_SESSION_KEY, mode);
+    return setMode(mode);
+  });
+  return modePromise;
+}
+
+/** Уже известно, что ходим через прокси (realtime тогда не поднимаем). */
+export function isProxyMode(): boolean {
+  return currentMode === "proxy";
+}
+
+/**
+ * fetch для supabase-js: дожидается выбора режима и в режиме прокси
+ * отправляет запрос на `${origin}/sb/...`. Realtime (вебсокет) этим fetch
+ * не пользуется и всегда идёт напрямую.
+ */
+export const supabaseFetch: typeof fetch = async (input, init) => {
+  const mode = await getSupabaseMode();
+  if (mode === "proxy") return proxyFetch(input, init);
+  try {
+    return await fetch(input, init);
+  } catch (error) {
+    // Прямой доступ пропал посреди партии (оператор начал резать) —
+    // перепроверяем и дальше ходим через прокси. Повторяем сразу только
+    // чтение: запись могла дойти до базы, её не дублируем.
+    if (manual || init?.signal?.aborted) throw error;
+    await recheckDirect();
+    const method = (
+      init?.method ?? (input instanceof Request ? input.method : "GET")
+    ).toUpperCase();
+    if (currentMode === "proxy" && (method === "GET" || method === "HEAD"))
+      return proxyFetch(input, init);
+    throw error;
+  }
+};
+
+function proxyFetch(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> {
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const origin = window.location.origin;
+  if (typeof input === "string" || input instanceof URL) {
+    return fetch(toProxyUrl(String(input), base, origin), init);
+  }
+  const target = toProxyUrl(input.url, base, origin);
+  return fetch(target === input.url ? input : new Request(target, input), init);
+}
+
+function recheckDirect(): Promise<void> {
+  if (reprobe) return reprobe;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  reprobe = probeDirect(url, window.fetch.bind(window))
+    .then((ok) => {
+      if (ok) return;
+      setMode("proxy");
+      modePromise = Promise.resolve<SupabaseMode>("proxy");
+      writeStorage(() => sessionStorage, MODE_SESSION_KEY, "proxy");
+    })
+    .finally(() => {
+      // Следующую перепроверку разрешаем не раньше чем через 10 с.
+      setTimeout(() => {
+        reprobe = null;
+      }, 10_000);
+    });
+  return reprobe;
 }
 
 export function getBrowserSupabase(): SupabaseClient {
@@ -23,6 +162,7 @@ export function getBrowserSupabase(): SupabaseClient {
       persistSession: false,
       autoRefreshToken: false,
     },
+    global: { fetch: supabaseFetch },
   });
 
   return client;

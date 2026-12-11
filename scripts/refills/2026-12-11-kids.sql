@@ -1,0 +1,12 @@
+-- «Детский рисунок», 11.12.2026 (№ 141–…); ИИ-рисунки без текста и логотипов (встроенная генерация).
+-- Аддитивно: задания ВЫКЛЮЧЕННЫМИ (enabled = false) — включает Илья на /admin/pictures.
+
+insert into public.question_bank (category, prompt, answer, variants, kind, image_url, curtain, value, picture, picture_spec, reveal_seconds, image_credit, image_license, image_page, enabled) values
+  ('Детский рисунок', 'Детский рисунок № 141: фильм.', 'Голодные игры', array['Голодные игры: Рассвет жатвы', 'The Hunger Games']::text[], 'image', '/pictures/k/540a386466feb2d28cc7.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 142: мультфильм.', 'Маленький принц', array['Le Petit Prince', 'The Little Prince']::text[], 'image', '/pictures/k/5a29dc91f3ed39abee7b.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 143: мультфильм.', 'Миньоны', array['Minions']::text[], 'image', '/pictures/k/12471091d0a23ec69c37.jpg', false, 200, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 144: фильм.', 'Охотники за привидениями', array['Ghostbusters']::text[], 'image', '/pictures/k/240902b60434b7ef48c8.jpg', false, 400, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 145: фильм.', 'Мстители', array['The Avengers', 'Мстители: Финал', 'Avengers']::text[], 'image', '/pictures/k/a049bff06bb117455c55.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 146: мультфильм.', 'Пингвины Мадагаскара', array['Penguins of Madagascar', 'Пингвины из Мадагаскара']::text[], 'image', '/pictures/k/8aa0c23624c568bd5cdf.jpg', false, 400, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 147: мультфильм.', 'Лунтик', array['Лунтик и его друзья']::text[], 'image', '/pictures/k/736be19e6ac27a5182de.jpg', false, 200, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false)
+on conflict (category, prompt) do nothing;

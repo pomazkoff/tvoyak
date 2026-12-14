@@ -45,7 +45,7 @@ def subtopics(c):
 def gen_prompt(c, want, ctx_lines):
     brief,fmt = (SPECIAL[c] if c in SPECIAL else (B.get(c,c),''))
     wl=', '.join(f'{v} — {n} шт.' for v,n in sorted(want.items()))
-    return f"""Ты автор вопросов для русской телевикторины в стиле «Своя игра» для компании друзей (веб-игра «Твояк»). Тема (категория): «{c}» — {brief}.
+    return f"""Ты автор вопросов для русской викторины-квиза на табло «Твояк» для компании друзей. Тема (категория): «{c}» — {brief}.
 {fmt}
 Сгенерируй вопросы по номиналам: {wl}.\nВ этой пачке бери вопросы из подтем: {'; '.join(random.sample(subtopics(c),min(4,len(subtopics(c)))))} (можно и смежные, но не повторяй типовые вопросы).
 {DIFF}
@@ -88,7 +88,7 @@ def run_leaks(items):
 def review_prompt(c, items, ctx_lines, scale):
     brief,fmt=(SPECIAL[c] if c in SPECIAL else (B.get(c,c),''))
     js=json.dumps([{k:q[k] for k in ('id','value','prompt','answer','variants')} for q in items],ensure_ascii=False)
-    return f"""Ты строгий редактор и фактчекер русской викторины в стиле «Своя игра». Тема: «{c}» — {brief}. {fmt}
+    return f"""Ты строгий редактор и фактчекер русской викторины-квиза на табло «Твояк». Тема: «{c}» — {brief}. {fmt}
 {DIFF} Допустимые номиналы в теме: {scale}.
 Проверь каждый новый вопрос:
 - fact: "ok" — ответ точно верен и факт в вопросе верен; "wrong" — есть фактическая ошибка (в вопросе или ответе) или у вопроса есть другой правильный ответ; "unsure" — не можешь уверенно подтвердить.

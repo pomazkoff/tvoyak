@@ -45,7 +45,7 @@ def pick_yt(q):
     return None
 def gen_prompt(c,want,banned):
     brief,fmt=SPEC[c]; wl=', '.join(f'{v} — {n} шт.' for v,n in sorted(want.items()))
-    return f"""Ты готовишь видео-вопросы для русской викторины в стиле «Своя игра», тема «{c}»: {brief}.
+    return f"""Ты готовишь видео-вопросы для русской викторины-квиза на табло «Твояк», тема «{c}»: {brief}.
 {fmt}
 Номиналы: {wl}. {T.DIFF}
 Только реально существующие и широко известные ролики, мейнстрим, побольше современного; без политики, иноагентов, 18+. Ответ не должен угадываться из текста вопроса. У каждого вопроса уникальная формулировка (подсказка).
@@ -53,7 +53,7 @@ def gen_prompt(c,want,banned):
 Верни JSON: {{"q":[{{"value":200,"prompt":"...","answer":"...","variants":["..."],"curtain":true,"search_en":"...","search_ru":"...","match_en":"ключевые слова, которые точно есть в названии ролика на YouTube (оригинальное название)","match_ru":"ключевые слова для VK","artist":"","song":""}}]}}"""
 def review_prompt(c,items):
     js=json.dumps([{'id':q['id'],'value':q['value'],'prompt':q['prompt'],'answer':q['answer'],'variants':q['variants'],'youtube_title':q['yt']['title'],'youtube_channel':q['yt']['channel'],'vk_title':(q.get('vk') or {}).get('title')} for q in items],ensure_ascii=False)
-    return f"""Ты строгий редактор видео-вопросов русской викторины «Своя игра», тема «{c}». Игроки смотрят (или слушают под шторкой) фрагмент ролика youtube_title (канал youtube_channel; копия на VK — vk_title) и отвечают на prompt.
+    return f"""Ты строгий редактор видео-вопросов русской викторины «Твояк» (квиз на табло), тема «{c}». Игроки смотрят (или слушают под шторкой) фрагмент ролика youtube_title (канал youtube_channel; копия на VK — vk_title) и отвечают на prompt.
 {T.DIFF} Допустимые номиналы: {SC[c]}.
 Проверь каждый: fact — "ok", если ролик действительно соответствует ответу (тот самый фильм/клип/передача, официальный или нормальный по качеству, не пародия/реакция), подсказка верна; "wrong" — не соответствует или ошибка в подсказке; "unsure". leak: true, если prompt выдаёт ответ. popular: false, если не мейнстрим. value — твой номинал. bad_variants/add_variants — для записей ответа. vk_ok: false, если vk_title явно про другой ролик.
 Вопросы: {js}

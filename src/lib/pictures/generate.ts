@@ -39,7 +39,7 @@ const PHOTO_FORMATS: readonly PictureFormat[] = [
 /** Новые темы держат лесенку 100–500 (как клетки первого раунда). */
 const SMALL_RANGE: readonly PictureFormat[] = ["pixel", "macro"];
 
-export const PICTURE_GENERATION_SYSTEM = `Ты составитель картиночных заданий для «Своей игры». ${AUDIENCE} ${PROMPT_RULE} Перед ответом перепроверь каждое задание. Верни только JSON-массив.`;
+export const PICTURE_GENERATION_SYSTEM = `Ты составитель картиночных заданий для квиза на табло «Твояк». ${AUDIENCE} ${PROMPT_RULE} Перед ответом перепроверь каждое задание. Верни только JSON-массив.`;
 
 export function pictureGenerationUser(
   format: PictureFormat,

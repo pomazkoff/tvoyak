@@ -94,7 +94,7 @@ const FIXES: Fix[] = [
   { pack: MANUAL, category: "Слова и сленг", answer: "Mogging", restore: "TIME 19.11.2026: Collins Word of the Year 2026 — mogging" },
   { pack: MANUAL_MEDIA, category: "Чарты", answer: "Банк", restore: "Т—Ж / РБК Life 23.11.2026: «Трек года на стримингах» — «Банк» (Zivert, ICEGERGERT); превью iTunes" },
   { pack: MANUAL_MEDIA, category: "Чарты", answer: "Hollyflame", restore: "muz-tv / TopHit 01.12.2026: главный радиохит 2026 — «Тону» (Hollyflame); превью iTunes" },
-  { pack: MANUAL_MEDIA, category: "Чарты", answer: "Ваня Дмитриенко", reject: "дубль банка (Угадай мелодию: автор «Шёлка»)" },
+  { pack: MANUAL_MEDIA, category: "Чарты", answer: "Ваня Дмитриенко", reject: "дубль банка (Узнай по мелодии: автор «Шёлка»)" },
 ];
 
 async function main() {

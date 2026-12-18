@@ -159,7 +159,7 @@ supabase db push
 - `SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `OPENROUTER_API_KEY`
-- `OPENROUTER_MODEL` — недорогая модель, например `google/gemini-2.5-flash`
+- `OPENROUTER_MODEL` — недорогая модель, например `google/gemini-3.6-flash`
 - `ANSWER_CHECK_USE_LLM` — `true`, если спорные ответы нужно отдавать модели
 
 Не создавайте `NEXT_PUBLIC_`-копии service role. Anon-ключ и URL и так попадают в браузер: без них телефон не подпишется на лобби. После смены этих двух значений проект нужно пересобрать.

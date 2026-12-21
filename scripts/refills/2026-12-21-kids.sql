@@ -1,0 +1,12 @@
+-- «Детский рисунок», 21.12.2026 (№ 162–168); ИИ-рисунки без текста и логотипов (встроенная генерация).
+-- Аддитивно: задания ВЫКЛЮЧЕННЫМИ (enabled = false) — включает Илья на /admin/pictures.
+
+insert into public.question_bank (category, prompt, answer, variants, kind, image_url, curtain, value, picture, picture_spec, reveal_seconds, image_credit, image_license, image_page, enabled) values
+  ('Детский рисунок', 'Детский рисунок № 162: фильм.', 'Изгой', array['Cast Away']::text[], 'image', '/pictures/k/e7a1c4b8d2f903e56a12.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 163: фильм.', 'Эдвард Руки-ножницы', array['Эдвард руки ножницы', 'Edward Scissorhands']::text[], 'image', '/pictures/k/b3f8d20a9e41c7568f04.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 164: фильм.', 'Индиана Джонс', array['Indiana Jones', 'Индиана Джонс: В поисках утраченного ковчега']::text[], 'image', '/pictures/k/4c9e71b3a50d82f61e39.jpg', false, 200, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 165: фильм.', 'Люди в чёрном', array['Люди в черном', 'Men in Black', 'MIB']::text[], 'image', '/pictures/k/8a2f60d4c91e37b508a1.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 166: мультфильм.', 'Коралина в Стране Кошмаров', array['Коралина', 'Coraline']::text[], 'image', '/pictures/k/1f5b83e9c04a72d63b78.jpg', false, 400, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 167: фильм.', 'Служебный роман', array['Office Romance']::text[], 'image', '/pictures/k/6d0a49f2e81c53b729c5.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 168: мультфильм.', 'Черепашки-ниндзя', array['Черепашки ниндзя', 'Teenage Mutant Ninja Turtles', 'TMNT']::text[], 'image', '/pictures/k/9b7e25a1d40f86c314e7.jpg', false, 200, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false)
+on conflict (category, prompt) do nothing;

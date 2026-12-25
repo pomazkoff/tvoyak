@@ -1,0 +1,12 @@
+-- «Детский рисунок», 25.12.2026 (№ 169–175); ИИ-рисунки без текста и логотипов (встроенная генерация).
+-- Аддитивно: задания ВЫКЛЮЧЕННЫМИ (enabled = false) — включает Илья на /admin/pictures.
+
+insert into public.question_bank (category, prompt, answer, variants, kind, image_url, curtain, value, picture, picture_spec, reveal_seconds, image_credit, image_license, image_page, enabled) values
+  ('Детский рисунок', 'Детский рисунок № 169: фильм.', 'Крепкий орешек', array['Die Hard']::text[], 'image', '/pictures/k/3a7d91c4e2b05f86a1d9.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 170: фильм.', 'Кин-дза-дза!', array['Кин дза дза', 'Kin-dza-dza!']::text[], 'image', '/pictures/k/c5e20b8f4a19d7360e2c.jpg', false, 500, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 171: фильм.', 'Мумия', array['The Mummy']::text[], 'image', '/pictures/k/81f4a6d02c7be953b4a8.jpg', false, 200, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 172: фильм.', 'Семейка Аддамс', array['Семья Аддамс', 'Addams Family', 'The Addams Family']::text[], 'image', '/pictures/k/f09b3c7e15a8d24c6b71.jpg', false, 200, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 173: фильм.', 'Бетховен', array['Beethoven']::text[], 'image', '/pictures/k/2d6c8e4019fab5732c0e.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 174: фильм.', 'Амели', array['Amélie', 'Amelie']::text[], 'image', '/pictures/k/a4b7150e9d38c62f8e53.jpg', false, 400, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 175: мультфильм.', 'Горбун из Нотр-Дама', array['Горбун из Нотр Дама', 'The Hunchback of Notre Dame']::text[], 'image', '/pictures/k/6e19d0a3b8c4f27509bd.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false)
+on conflict (category, prompt) do nothing;

@@ -45,6 +45,7 @@ import { Panel, Shell } from "@/components/shell";
 import { scoreboardPlayers } from "@/lib/game/scoreboard";
 import { isTogether } from "@/lib/game/together";
 import { playerEffects } from "@/lib/game/surprises";
+import { VillainBanner } from "@/components/game/villain";
 import { normalizeRoomCode } from "@/lib/rooms/codes";
 import {
   PAIR_LENGTH,
@@ -573,6 +574,9 @@ function HostRemote({
           </SurpriseRoulette>
         ) : null}
 
+        {match.villain ? (
+          <VillainBanner villain={match.villain} voiceOn={false} />
+        ) : null}
         {inQuestion ? <SurpriseStrip match={match} /> : null}
 
         {inQuestion ? (

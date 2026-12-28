@@ -32,6 +32,7 @@ export function HomeScreen() {
   const [hostMode, setHostMode] = useState<HostMode>("human");
   const [playMode, setPlayMode] = useState<PlayMode>("versus");
   const [catBag, setCatBag] = useState(true);
+  const [villain, setVillain] = useState(false);
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +66,7 @@ export function HomeScreen() {
           hostMode,
           playMode,
           catBag: playMode === "versus" ? catBag : false,
+          villain,
           companyId: companyId(safeStorage()) ?? undefined,
           utm: utmForApi(),
           ...(categories ? { categories } : {}),
@@ -210,6 +212,23 @@ export function HomeScreen() {
                 общий котёл.
               </p>
             ) : null}
+            <label className="surprise-toggle mt-4">
+              <input
+                type="checkbox"
+                role="switch"
+                className="remote-switch"
+                checked={villain}
+                onChange={(event) => setVillain(event.target.checked)}
+                name="villain"
+              />
+              <span>
+                Ведущий-злодей
+                <span className="block text-sm text-muted">
+                  Подколки, условия на вопрос и редкая смена правил. Можно не
+                  включать.
+                </span>
+              </span>
+            </label>
             {error ? (
               <p className="mt-3 text-danger" role="alert">
                 {error}

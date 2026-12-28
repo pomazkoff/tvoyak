@@ -23,6 +23,7 @@ export async function POST(request: Request) {
   // null — автоподбор при старте, как раньше. Массив — закреплённые 12 тем.
   let board: string[] | null = null;
   let catBag = true;
+  let villain = false;
   let utmRaw: unknown;
   try {
     const body = (await request.json()) as {
@@ -32,8 +33,10 @@ export async function POST(request: Request) {
       deviceId?: unknown;
       categories?: unknown;
       catBag?: unknown;
+      villain?: unknown;
       utm?: unknown;
     };
+    villain = body?.villain === true;
     utmRaw = body?.utm;
     device = isDeviceId(body?.deviceId) ? body.deviceId : null;
     company = isCompanyId(body?.companyId) ? body.companyId : null;
@@ -109,10 +112,12 @@ export async function POST(request: Request) {
         surprises: boolean;
         cat_bag: boolean;
         play_mode?: PlayMode;
+        villain?: boolean;
       } = {
         surprises: playMode !== "together",
         cat_bag: playMode !== "together" && catBag,
       };
+      if (villain) patch.villain = true;
       if (playMode === "together") patch.play_mode = "together";
       const { error: surpriseError } = await supabase
         .from("rooms")
@@ -120,6 +125,12 @@ export async function POST(request: Request) {
         .eq("id", result.room_id);
       if (surpriseError) {
         console.error("room_surprises", surpriseError.code);
+        if (villain) {
+          return Response.json(
+            { error: "villain_unavailable" },
+            { status: 503 },
+          );
+        }
         const { error: legacyError } = await supabase
           .from("rooms")
           .update({
@@ -127,7 +138,8 @@ export async function POST(request: Request) {
             ...(playMode === "together" ? { play_mode: "together" } : {}),
           })
           .eq("id", result.room_id);
-        if (legacyError) console.error("room_surprises_legacy", legacyError.code);
+        if (legacyError)
+          console.error("room_surprises_legacy", legacyError.code);
         if (playMode === "together" && legacyError) {
           const { error: dropError } = await supabase
             .from("rooms")

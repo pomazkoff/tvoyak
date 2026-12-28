@@ -34,6 +34,8 @@ import { SeasonalLine } from "@/components/seasonal/seasonal-line";
 import { Panel, Shell } from "@/components/shell";
 import { scoreboardPlayers } from "@/lib/game/scoreboard";
 import { isTogether, liveMultiplierLabel } from "@/lib/game/together";
+import { curseFormatOk } from "@/lib/game/villain";
+import { curseHint, VillainBanner } from "@/components/game/villain";
 import {
   answerFormatOk,
   formatRule,
@@ -424,6 +426,12 @@ function PlayTurn({
     : myEffects.includes("one_word")
       ? "one_word"
       : null;
+  const villainCurse = match.villain?.curse ?? null;
+  const villainHint = curseHint(match.villain, session.playerId);
+  const villainApplies =
+    Boolean(villainCurse) &&
+    (villainCurse?.target === "all" ||
+      villainCurse?.playerId === session.playerId);
   const [formatWarned, setFormatWarned] = useState<string | null>(null);
   const hint = useHint(
     code,
@@ -519,6 +527,16 @@ function PlayTurn({
       format &&
       game.phase === "answering" &&
       !answerFormatOk(format, text) &&
+      formatWarned !== text
+    ) {
+      setFormatWarned(text);
+      return;
+    }
+    if (
+      villainApplies &&
+      villainCurse &&
+      game.phase === "answering" &&
+      !curseFormatOk(villainCurse, text) &&
       formatWarned !== text
     ) {
       setFormatWarned(text);
@@ -749,6 +767,12 @@ function PlayTurn({
       ) : null}
       {format && session.role === "player" && game.round !== 3 ? (
         <p className="surprise-note mt-1 text-danger">{formatRule(format)}</p>
+      ) : null}
+      {match.villain ? (
+        <VillainBanner villain={match.villain} voiceOn={false} />
+      ) : null}
+      {villainHint && session.role === "player" && game.round !== 3 ? (
+        <p className="surprise-note mt-1 text-danger">{villainHint}</p>
       ) : null}
       {otherName ? <p className="name-sticker hand">{otherName}</p> : null}
       {timedOut && game.phase !== "reveal" ? (
@@ -981,6 +1005,14 @@ function PlayTurn({
             {format && formatWarned !== null && formatWarned === text ? (
               <p className="mt-2 text-danger" role="alert" data-format-warning>
                 {formatRule(format)} Нажмите ещё раз, чтобы отправить так.
+              </p>
+            ) : null}
+            {villainApplies &&
+            villainCurse &&
+            formatWarned !== null &&
+            formatWarned === text ? (
+              <p className="mt-2 text-danger" role="alert" data-format-warning>
+                {villainCurse.label} Нажмите ещё раз, чтобы отправить так.
               </p>
             ) : null}
             <button

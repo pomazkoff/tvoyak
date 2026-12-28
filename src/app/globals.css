@@ -2789,6 +2789,37 @@ button.media-audio {
   }
 }
 
+.villain-banner {
+  margin: 0.4rem 0 0.8rem;
+  padding: 0.7rem 0.9rem;
+  border: 2px solid #141414;
+  background: #fff7d6;
+}
+
+.villain-kicker {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.villain-line {
+  margin: 0.25rem 0 0;
+  font-size: 1.15rem;
+  line-height: 1.35;
+}
+
+.villain-curse {
+  margin: 0.35rem 0 0;
+  font-weight: 700;
+}
+
+.villain-voice {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  margin-top: 0.45rem;
+  font-size: 0.95rem;
+}
+
 @keyframes surprise-spin {
   from {
     transform: translateY(0);

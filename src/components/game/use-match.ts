@@ -19,6 +19,7 @@ import { matchPollDelay } from "@/lib/supabase/mode";
 import type { EffectRow, SurpriseRow } from "@/lib/game/surprises";
 import type { CatBagPublic, CatBagStroke } from "@/lib/game/cat-bag";
 import type { HeistPublic } from "@/lib/game/heist";
+import { parseVillainState, type VillainPublicState } from "@/lib/game/villain";
 import type { PlayerRow, RoomRow } from "@/lib/supabase/types";
 
 export type GameRow = {
@@ -60,6 +61,8 @@ export type MatchState =
       catBagStrokes: CatBagStroke[];
       /** Публичный снимок «Ограбления». null — раунда нет или нет миграции. */
       heist: HeistPublic | null;
+      /** Состояние «Ведущего-злодея». null — режим выключен или миграции нет. */
+      villain: VillainPublicState | null;
     };
 
 const gameColumns =
@@ -108,8 +111,10 @@ export function useMatch(code: string): MatchState {
       // PostgREST отвергает весь select, поэтому пробуем наборы от полного
       // к старому. Старая база остаётся соревновательной и без имени ведущего.
       const selects = [
-        `${roomColumns}, cat_bag, heist_mode, host_label, ${roomTogetherColumns}`,
+        `${roomColumns}, cat_bag, heist_mode, villain, host_label, ${roomTogetherColumns}`,
         // В проде нет host_label: новые колонки читаем и без неё.
+        `${roomColumns}, cat_bag, heist_mode, villain, ${roomTogetherColumns}`,
+        `${roomColumns}, cat_bag, heist_mode, host_label, ${roomTogetherColumns}`,
         `${roomColumns}, cat_bag, heist_mode, ${roomTogetherColumns}`,
         `${roomColumns}, cat_bag, host_label, ${roomTogetherColumns}`,
         `${roomColumns}, cat_bag, ${roomTogetherColumns}`,
@@ -143,6 +148,7 @@ export function useMatch(code: string): MatchState {
         catBagResult,
         strokeResult,
         heistResult,
+        villainResult,
       ] = await Promise.all([
         supabase
           .from("players")
@@ -192,6 +198,13 @@ export function useMatch(code: string): MatchState {
           .select("payload")
           .eq("room_id", room.id)
           .maybeSingle(),
+        supabase
+          .from("room_villain")
+          .select(
+            "line, line_seq, event, curse, rule, llm_calls, questions_played",
+          )
+          .eq("room_id", room.id)
+          .maybeSingle(),
       ]);
       if (
         playersResult.error ||
@@ -223,6 +236,10 @@ export function useMatch(code: string): MatchState {
         heist: heistResult.error
           ? null
           : ((heistResult.data?.payload as HeistPublic | undefined) ?? null),
+        villain:
+          room.villain === true && !villainResult.error
+            ? parseVillainState(villainResult.data)
+            : null,
       };
     }
 
@@ -285,6 +302,7 @@ export function useMatch(code: string): MatchState {
         "cat_bag_runs",
         "cat_bag_strokes",
         "heist_public",
+        "room_villain",
       ]) {
         nextChannel.on(
           "postgres_changes",

@@ -1,0 +1,11 @@
+-- «Детский рисунок», 28.12.2026 (№ 176–181); ИИ-рисунки без текста и логотипов (встроенная генерация).
+-- Аддитивно: задания ВЫКЛЮЧЕННЫМИ (enabled = false) — включает Илья на /admin/pictures.
+
+insert into public.question_bank (category, prompt, answer, variants, kind, image_url, curtain, value, picture, picture_spec, reveal_seconds, image_credit, image_license, image_page, enabled) values
+  ('Детский рисунок', 'Детский рисунок № 176: мультфильм.', 'Кошмар перед Рождеством', array['The Nightmare Before Christmas', 'Кошмар перед рождеством']::text[], 'image', '/pictures/k/701e5f554019562151c8.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 177: фильм.', 'Стюарт Литтл', array['Stuart Little', 'Стюарт Литл']::text[], 'image', '/pictures/k/843bd945f6df3c60ee79.jpg', false, 200, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 178: сказка.', 'Дюймовочка', array['Thumbelina']::text[], 'image', '/pictures/k/1d1671e662f9a2605945.jpg', false, 200, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 179: фильм.', 'Каспер', array['Каспер — дружелюбное привидение', 'Casper', 'Дружелюбное привидение']::text[], 'image', '/pictures/k/05c818637d6966daa1aa.jpg', false, 300, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 180: сказка.', 'Карлик Нос', array['Карлик-Нос']::text[], 'image', '/pictures/k/c6921b95b9cfd511e721.jpg', false, 400, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false),
+  ('Детский рисунок', 'Детский рисунок № 181: фильм.', 'Ледокол', '{}'::text[], 'image', '/pictures/k/b80108193112a497fe6d.jpg', false, 500, 'kids', '{"effect":"blur"}'::jsonb, 10, 'Рисунок нарисован ИИ для «Твояка»', 'ИИ-рисунок (фан-арт)', null, false)
+on conflict (category, prompt) do nothing;

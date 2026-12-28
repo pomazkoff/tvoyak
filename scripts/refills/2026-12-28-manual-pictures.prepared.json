@@ -1,0 +1,598 @@
+{
+ "rebus": [
+  {
+   "category": "Ребусы",
+   "prompt": "Ребус № 221. Слово из 7 букв.",
+   "answer": "Лисичка",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "rebus",
+   "picture_spec": {
+    "parts": [
+     {
+      "t": "pic",
+      "emoji": "🦊",
+      "word": "лиса",
+      "cutEnd": 1
+     },
+     {
+      "t": "txt",
+      "text": "ИЧКА"
+     }
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Ребусы",
+   "prompt": "Ребус № 222. Слово из 7 букв.",
+   "answer": "Вишенка",
+   "variants": [],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "rebus",
+   "picture_spec": {
+    "parts": [
+     {
+      "t": "pic",
+      "emoji": "🍒",
+      "word": "вишня",
+      "cutEnd": 2
+     },
+     {
+      "t": "txt",
+      "text": "ЕНКА"
+     }
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Ребусы",
+   "prompt": "Ребус № 223. Слово из 9 букв.",
+   "answer": "Подарочек",
+   "variants": [],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "rebus",
+   "picture_spec": {
+    "parts": [
+     {
+      "t": "pic",
+      "emoji": "🎁",
+      "word": "подарок",
+      "cutEnd": 1
+     },
+     {
+      "t": "txt",
+      "text": "ЧЕК"
+     }
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Ребусы",
+   "prompt": "Ребус № 224. Слово из 8 букв.",
+   "answer": "Оленёнок",
+   "variants": [],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "rebus",
+   "picture_spec": {
+    "parts": [
+     {
+      "t": "pic",
+      "emoji": "🦌",
+      "word": "олень",
+      "cutEnd": 1
+     },
+     {
+      "t": "txt",
+      "text": "ЁНОК"
+     }
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  }
+ ],
+ "emoji": [
+  {
+   "category": "Эмодзи-шифр",
+   "prompt": "Эмодзи-шифр № 147: фильм.",
+   "answer": "Девчата",
+   "variants": [],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "emoji",
+   "picture_spec": {
+    "lines": [
+     [
+      "👷‍♀️",
+      "🌲",
+      "🪵"
+     ],
+     [
+      "🎸",
+      "🍲",
+      "❤️"
+     ]
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Эмодзи-шифр",
+   "prompt": "Эмодзи-шифр № 148: мультфильм.",
+   "answer": "Геркулес",
+   "variants": [
+    "Hercules",
+    "Геракл"
+   ],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "emoji",
+   "picture_spec": {
+    "lines": [
+     [
+      "💪",
+      "⚡",
+      "🏛️"
+     ],
+     [
+      "🦁",
+      "🪽",
+      "🐴"
+     ]
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Эмодзи-шифр",
+   "prompt": "Эмодзи-шифр № 149: фильм.",
+   "answer": "Карнавальная ночь",
+   "variants": [],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "emoji",
+   "picture_spec": {
+    "lines": [
+     [
+      "🎭",
+      "🕛",
+      "🎄"
+     ],
+     [
+      "🎶",
+      "🥂",
+      "❄️"
+     ]
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Эмодзи-шифр",
+   "prompt": "Эмодзи-шифр № 150: фильм.",
+   "answer": "Гостья из будущего",
+   "variants": [],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "emoji",
+   "picture_spec": {
+    "lines": [
+     [
+      "👧",
+      "🚀",
+      "⏳"
+     ],
+     [
+      "🏫",
+      "🥛",
+      "🤖"
+     ]
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  }
+ ],
+ "hidden": [
+  {
+   "category": "Найди лишнее",
+   "prompt": "Найди лишнее № 172: что здесь лишнее?",
+   "answer": "Кролик",
+   "variants": [
+    "Заяц"
+   ],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "hidden",
+   "picture_spec": {
+    "base": "🐿️",
+    "odd": "🐰",
+    "cols": 8,
+    "rows": 5,
+    "seed": 25172
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Найди лишнее",
+   "prompt": "Найди лишнее № 173: что здесь лишнее?",
+   "answer": "Очки",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "hidden",
+   "picture_spec": {
+    "base": "🕶️",
+    "odd": "👓",
+    "cols": 8,
+    "rows": 5,
+    "seed": 25173
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Найди лишнее",
+   "prompt": "Найди лишнее № 174: что здесь лишнее?",
+   "answer": "Пирог",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "hidden",
+   "picture_spec": {
+    "base": "🍰",
+    "odd": "🥧",
+    "cols": 8,
+    "rows": 5,
+    "seed": 25174
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Найди лишнее",
+   "prompt": "Найди лишнее № 175: что здесь лишнее?",
+   "answer": "Зонт",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "hidden",
+   "picture_spec": {
+    "base": "🌂",
+    "odd": "☂️",
+    "cols": 8,
+    "rows": 5,
+    "seed": 25175
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  }
+ ],
+ "fragment": [
+  {
+   "category": "По фрагменту",
+   "prompt": "По фрагменту № 83: достопримечательность.",
+   "answer": "Замок Химэдзи",
+   "variants": [
+    "Химэдзи",
+    "Himeji Castle"
+   ],
+   "value": 400,
+   "kind": "image",
+   "curtain": false,
+   "picture": "fragment",
+   "picture_spec": {
+    "mode": "tiles",
+    "cols": 4,
+    "rows": 3,
+    "seed": 25083
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Himeji_castle_in_may_2015.jpg?width=960",
+   "reveal_seconds": 20,
+   "image_credit": "Nikos Kitsakis · CC BY-SA 4.0 · Wikimedia Commons",
+   "image_license": "CC BY-SA 4.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Himeji_castle_in_may_2015.jpg"
+  },
+  {
+   "category": "По фрагменту",
+   "prompt": "По фрагменту № 84: достопримечательность.",
+   "answer": "Моаи",
+   "variants": [
+    "Статуи Моаи",
+    "Moai"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "fragment",
+   "picture_spec": {
+    "mode": "tiles",
+    "cols": 4,
+    "rows": 3,
+    "seed": 25084
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Ahu_Tongariki.jpg?width=960",
+   "reveal_seconds": 20,
+   "image_credit": "Rivi · CC BY-SA 3.0 · Wikimedia Commons",
+   "image_license": "CC BY-SA 3.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Ahu_Tongariki.jpg"
+  },
+  {
+   "category": "По фрагменту",
+   "prompt": "По фрагменту № 85: достопримечательность.",
+   "answer": "Улуру",
+   "variants": [
+    "Айерс-Рок",
+    "Uluru",
+    "Ayers Rock"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "fragment",
+   "picture_spec": {
+    "mode": "tiles",
+    "cols": 4,
+    "rows": 3,
+    "seed": 25085
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Uluru%2C_Northern_Territory%2C_Australia.jpg?width=960",
+   "reveal_seconds": 20,
+   "image_credit": "Kgbo · CC BY-SA 4.0 · Wikimedia Commons",
+   "image_license": "CC BY-SA 4.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Uluru%2C_Northern_Territory%2C_Australia.jpg"
+  },
+  {
+   "category": "По фрагменту",
+   "prompt": "По фрагменту № 86: достопримечательность.",
+   "answer": "Екатерининский дворец",
+   "variants": [
+    "Царскосельский дворец",
+    "Catherine Palace"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "fragment",
+   "picture_spec": {
+    "mode": "tiles",
+    "cols": 4,
+    "rows": 3,
+    "seed": 25086
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Catherine_Palace_in_Tsarskoe_Selo.jpg?width=960",
+   "reveal_seconds": 20,
+   "image_credit": "Florstein (Telegram:WikiPhoto.Space) · CC BY-SA 4.0 · Wikimedia Commons",
+   "image_license": "CC BY-SA 4.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Catherine_Palace_in_Tsarskoe_Selo.jpg"
+  }
+ ],
+ "blur": [
+  {
+   "category": "Размытое фото",
+   "prompt": "Размытое фото № 87: животное.",
+   "answer": "Лось",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "blur",
+   "picture_spec": {
+    "effect": "blur"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Alces_alces_(juvenile).jpg?width=960",
+   "reveal_seconds": 18,
+   "image_credit": "Michael Gäbler · CC BY 3.0 · Wikimedia Commons",
+   "image_license": "CC BY 3.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Alces_alces_(juvenile).jpg"
+  },
+  {
+   "category": "Размытое фото",
+   "prompt": "Размытое фото № 88: животное.",
+   "answer": "Гепард",
+   "variants": [
+    "Cheetah"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "blur",
+   "picture_spec": {
+    "effect": "blur"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Cheetah_Kruger.jpg?width=960",
+   "reveal_seconds": 18,
+   "image_credit": "Mukul2u · CC BY 3.0 · Wikimedia Commons",
+   "image_license": "CC BY 3.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Cheetah_Kruger.jpg"
+  },
+  {
+   "category": "Размытое фото",
+   "prompt": "Размытое фото № 89: животное.",
+   "answer": "Корова",
+   "variants": [],
+   "value": 100,
+   "kind": "image",
+   "curtain": false,
+   "picture": "blur",
+   "picture_spec": {
+    "effect": "blur"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Holstein_cow.jpg?width=960",
+   "reveal_seconds": 18,
+   "image_credit": "Hokkaido-man · CC BY-SA 3.0 · Wikimedia Commons",
+   "image_license": "CC BY-SA 3.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Holstein_cow.jpg"
+  },
+  {
+   "category": "Размытое фото",
+   "prompt": "Размытое фото № 90: животное.",
+   "answer": "Ягуар",
+   "variants": [
+    "Jaguar"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "blur",
+   "picture_spec": {
+    "effect": "blur"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Jaguar_head_shot.jpg?width=960",
+   "reveal_seconds": 18,
+   "image_credit": "en:User:Cburnett · CC BY-SA 3.0 · Wikimedia Commons",
+   "image_license": "CC BY-SA 3.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Jaguar_head_shot.jpg"
+  }
+ ],
+ "logo": [
+  {
+   "category": "Логотипы",
+   "prompt": "Логотип № 121: программа для заметок.",
+   "answer": "Notion",
+   "variants": [
+    "Ноушен",
+    "Ноушн"
+   ],
+   "value": 400,
+   "kind": "image",
+   "curtain": false,
+   "picture": "logo",
+   "picture_spec": {
+    "effect": "blur",
+    "background": "#ffffff"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Notion-logo.svg?width=960",
+   "reveal_seconds": 12,
+   "image_credit": "Notion Labs, Inc. · Public domain · Wikimedia Commons",
+   "image_license": "Public domain",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Notion-logo.svg"
+  },
+  {
+   "category": "Логотипы",
+   "prompt": "Логотип № 122: программа для трансляций.",
+   "answer": "OBS Studio",
+   "variants": [
+    "OBS",
+    "ОБС"
+   ],
+   "value": 500,
+   "kind": "image",
+   "curtain": false,
+   "picture": "logo",
+   "picture_spec": {
+    "effect": "blur",
+    "background": "#ffffff"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/OBS_Studio_Logo.svg?width=960",
+   "reveal_seconds": 12,
+   "image_credit": "Hugh \"Jim\" Bailey · Public domain · Wikimedia Commons",
+   "image_license": "Public domain",
+   "image_page": "https://commons.wikimedia.org/wiki/File:OBS_Studio_Logo.svg"
+  },
+  {
+   "category": "Логотипы",
+   "prompt": "Логотип № 123: система для сайтов.",
+   "answer": "WordPress",
+   "variants": [
+    "Вордпресс"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "logo",
+   "picture_spec": {
+    "effect": "blur",
+    "background": "#ffffff"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/WordPress_logo.svg?width=960",
+   "reveal_seconds": 12,
+   "image_credit": "WordPress · Public domain · Wikimedia Commons",
+   "image_license": "Public domain",
+   "image_page": "https://commons.wikimedia.org/wiki/File:WordPress_logo.svg"
+  },
+  {
+   "category": "Логотипы",
+   "prompt": "Логотип № 124: электроника.",
+   "answer": "Arduino",
+   "variants": [
+    "Ардуино"
+   ],
+   "value": 400,
+   "kind": "image",
+   "curtain": false,
+   "picture": "logo",
+   "picture_spec": {
+    "effect": "blur",
+    "background": "#ffffff"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Arduino_Logo.svg?width=960",
+   "reveal_seconds": 12,
+   "image_credit": "Unknown authorUnknown author · Public domain · Wikimedia Commons",
+   "image_license": "Public domain",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Arduino_Logo.svg"
+  }
+ ]
+}

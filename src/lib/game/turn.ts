@@ -14,6 +14,8 @@ import { PICTURE_JUDGE_NOTE } from "@/lib/pictures/rules";
 import { PRICE_CATEGORY, specialCategory } from "@/lib/packs/categories";
 import { isPictureFormat } from "@/lib/pictures/types";
 import { isTogether } from "@/lib/game/together";
+import { maybeStartCatBag } from "@/lib/game/cat-bag-server";
+import { startHeistIfNeeded } from "@/lib/game/heist-server";
 import { getServiceSupabase } from "@/lib/supabase/admin";
 
 type Rpc = {
@@ -292,7 +294,9 @@ export async function settleBotFinal(code: string) {
   if (!sheet.ok) return { ok: false, error: sheet.error ?? "rpc_failed" };
   if (sheet.host_mode !== "bot") return { ok: false, error: "not_bot" };
   if (sheet.phase !== "judging") return { ok: true, waiting: true };
-  return settleFinal(code, null, false);
+  const settled = await settleFinal(code, null, false);
+  if (settled.ok === true) await startHeistIfNeeded(code);
+  return settled;
 }
 
 async function loadFinalDecisions(code: string): Promise<
@@ -413,6 +417,18 @@ export async function hostAction(input: {
     return { ok: true, host_voice: on };
   }
 
+  if (input.action === "cat_bag") {
+    const on = input.correct === true;
+    if (auth.room.status !== "lobby") return { ok: false, error: "bad_phase" };
+    const { error } = await auth.supabase
+      .from("rooms")
+      .update({ cat_bag: on })
+      .eq("id", auth.room.id)
+      .eq("status", "lobby");
+    if (error) return { ok: false, error: "rpc_failed" };
+    return { ok: true, cat_bag: on };
+  }
+
   if (input.action === "villain") {
     const on = input.correct === true;
     if (auth.room.status !== "lobby") return { ok: false, error: "bad_phase" };
@@ -449,6 +465,7 @@ export async function hostAction(input: {
 
   if (input.action === "start") {
     const started = await callRpc("start_game", { p_code: input.code });
+    if (started.ok === true) await startHeistIfNeeded(input.code);
     if (started.ok === true) scheduleVillainPolish(input.code);
     return started;
   }
@@ -472,6 +489,7 @@ export async function hostAction(input: {
   }
   if (input.action === "continue") {
     const continued = await callRpc("continue_game", { p_code: input.code });
+    if (continued.ok === true) await startHeistIfNeeded(input.code);
     if (continued.ok === true) scheduleVillainPolish(input.code);
     return continued;
   }
@@ -488,7 +506,13 @@ export async function hostAction(input: {
     });
   }
   if (input.action === "finalize") {
-    return settleFinal(input.code, input.decisions ?? null, true);
+    const settled = await settleFinal(
+      input.code,
+      input.decisions ?? null,
+      true,
+    );
+    if (settled.ok === true) await startHeistIfNeeded(input.code);
+    return settled;
   }
   if (input.action === "media_start") {
     // Ведущий включил трек/видео на общем экране — телефоны «не у экрана»
@@ -513,6 +537,12 @@ export async function hostAction(input: {
     // Ведущий (живой или бот) может выбрать клетку за игрока — например,
     // когда у выбирающего отвалился телефон.
     if (!input.questionId) return { ok: false, error: "bad_cell" };
+    const surprise = await maybeStartCatBag({
+      code: input.code,
+      questionId: input.questionId,
+      host: true,
+    });
+    if (surprise.started) return { ok: true, catBag: true };
     const picked = await callRpc("host_pick_cell", {
       p_code: input.code,
       p_question_id: input.questionId,

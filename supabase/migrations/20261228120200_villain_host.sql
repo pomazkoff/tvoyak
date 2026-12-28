@@ -11,6 +11,18 @@ comment on column public.rooms.villain is
 
 grant select (villain) on table public.rooms to anon, authenticated;
 
+-- Полный список фаз: злодей своих фаз не добавляет, но сохраняем cat_bag и heist*.
+alter table public.game_states drop constraint if exists game_states_phase_check;
+alter table public.game_states add constraint game_states_phase_check check (
+  phase = any (array[
+    'lobby', 'board', 'cat_pick', 'surprise', 'surprise_pick', 'question',
+    'buzzing', 'answering', 'judging', 'reveal', 'wager', 'final_answer',
+    'cat_bag',
+    'heist', 'heist_vote', 'heist_choice',
+    'finished'
+  ]::text[])
+);
+
 create table if not exists public.room_villain (
   room_id uuid primary key references public.rooms(id) on delete cascade,
   line text,
@@ -1383,5 +1395,12 @@ revoke all on function public.villain_sync(uuid) from public, anon, authenticate
 grant execute on function public.villain_sync(uuid) to service_role;
 revoke all on function public.villain_curse_ok(text, text, text) from public, anon, authenticated;
 grant execute on function public.villain_curse_ok(text, text, text) to service_role;
+
+-- Внутренние security definer помощники злодея не должны быть доступны клиенту.
+revoke all on function public.villain_say(uuid, text, text, text) from public, anon, authenticated;
+grant execute on function public.villain_say(uuid, text, text, text) to service_role;
+revoke all on function public.villain_ensure(uuid) from public, anon, authenticated;
+grant execute on function public.villain_ensure(uuid) to service_role;
+revoke all on function public.villain_on_state() from public, anon, authenticated;
 
 notify pgrst, 'reload schema';

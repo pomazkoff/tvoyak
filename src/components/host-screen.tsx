@@ -17,6 +17,7 @@ import {
   currentSurprise,
   isSurprisePhase,
 } from "@/components/game/surprise";
+import { CatBagStage, isCatBagPhase } from "@/components/game/cat-bag";
 import {
   HoldToReveal,
   HostMoves,
@@ -57,6 +58,12 @@ import { Logo } from "@/components/marks";
 import { SeasonalLine } from "@/components/seasonal/seasonal-line";
 import { Panel, Shell } from "@/components/shell";
 import { FinaleLoop } from "@/components/game/finale-loop";
+import {
+  HeistHostBoard,
+  HeistModePicker,
+  isHeistMatch,
+} from "@/components/game/heist";
+import { parseHeistMode, type HeistMode } from "@/lib/game/heist";
 import { InviteShare } from "@/components/game/invite-share";
 import { StyledQr } from "@/components/styled-qr";
 import { isQuestionMusicPhase, mediaPlaysSound } from "@/lib/game/music-pause";
@@ -581,6 +588,21 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
           phoneHost={phoneHost}
           surprises={match.room.surprises === true}
           onSurprises={(on) => void run("surprises", { correct: on })}
+          heistMode={parseHeistMode(match.room.heist_mode) ?? "off"}
+          onHeistMode={(mode) => {
+            const secret = readHostSecret(normalized);
+            if (!secret) return;
+            void fetch("/api/host/heist", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "mode",
+                code: normalized,
+                hostSecret: secret,
+                mode,
+              }),
+            }).then(() => requestMatchReload());
+          }}
           villain={match.room.villain === true}
           onVillain={(on) => void run("villain", { correct: on })}
         />
@@ -693,6 +715,8 @@ function Lobby({
   phoneHost,
   surprises,
   onSurprises,
+  heistMode,
+  onHeistMode,
   villain,
   onVillain,
 }: {
@@ -711,6 +735,8 @@ function Lobby({
   phoneHost: boolean;
   surprises: boolean;
   onSurprises: (on: boolean) => void;
+  heistMode: HeistMode;
+  onHeistMode: (mode: HeistMode) => void;
   villain: boolean;
   onVillain: (on: boolean) => void;
 }) {
@@ -873,6 +899,13 @@ function Lobby({
           </label>
         ) : null}
         {ownsRoom && playMode !== "together" ? (
+          <HeistModePicker
+            value={heistMode}
+            disabled={pending}
+            onChange={onHeistMode}
+          />
+        ) : null}
+        {ownsRoom && playMode !== "together" ? (
           <label className="surprise-toggle mt-6">
             <input
               type="checkbox"
@@ -903,17 +936,23 @@ function Lobby({
         ) : null}
         <button
           type="button"
-          disabled={!ownsRoom || seated.length < need || pending}
+          disabled={
+            !ownsRoom ||
+            seated.length < (heistMode !== "off" ? 3 : need) ||
+            pending
+          }
           onClick={onStart}
           className="action mt-6"
         >
           {pending ? "Раздаём поле…" : "Начать игру"}
         </button>
         <p className="mt-2 text-sm text-muted">
-          {seated.length < need
+          {seated.length < (heistMode !== "off" ? 3 : need)
             ? playMode === "together"
               ? "Нужен хотя бы один игрок. Можно сесть прямо здесь."
-              : "Нужно минимум два игрока."
+              : heistMode !== "off"
+                ? "Для ограбления нужно минимум три игрока."
+                : "Нужно минимум два игрока."
             : `${seated.length}/10`}
         </p>
       </div>
@@ -984,7 +1023,7 @@ function GameView({
   const left = secondsLeft(game.deadline, now);
   const showSheet =
     Boolean(current?.prompt) &&
-    !["board", "cat_pick", "finished", "lobby"].includes(game.phase);
+    !["board", "cat_pick", "cat_bag", "finished", "lobby"].includes(game.phase);
   // Видео и музыка остаются на месте и при ответе: снимаются только полоски.
   // Картиночные задания (ребус, фрагмент…) остаются и при ответе — целиком,
   // с подписью автора.
@@ -1043,6 +1082,9 @@ function GameView({
             onVoice={onVillainVoice}
           />
         ) : null}
+        {isHeistMatch(game.phase) ? (
+          <HeistHostBoard code={code} heist={match.heist} now={now} />
+        ) : null}
         {game.phase === "board" ? (
           <p className="pick-prompt hand">
             {together
@@ -1070,6 +1112,16 @@ function GameView({
           <p className="hand absolute text-4xl text-danger">
             Кот в мешке. {chooser?.nickname ?? "Игрок"} выбирает, кому отдать.
           </p>
+        ) : null}
+        {isCatBagPhase(game.phase) ? (
+          <CatBagStage
+            state={match.catBag}
+            players={players}
+            strokes={match.catBagStrokes}
+            deadline={game.deadline}
+            now={now}
+            variant="tv"
+          />
         ) : null}
         {isSurprisePhase(game.phase) && surprise ? (
           <SurpriseRoulette

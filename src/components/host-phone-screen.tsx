@@ -7,6 +7,7 @@ import { displayPrompt } from "@/lib/game/prompt";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { Board } from "@/components/game/board";
+import { CatBagStage, isCatBagPhase } from "@/components/game/cat-bag";
 import {
   EffectBadges,
   SurpriseChooser,
@@ -33,6 +34,12 @@ import {
 import { FinaleLoop } from "@/components/game/finale-loop";
 import { InviteShare, useClientOrigin } from "@/components/game/invite-share";
 import { TogetherFinale } from "@/components/game/together";
+import {
+  HeistHostBoard,
+  HeistModePicker,
+  isHeistMatch,
+} from "@/components/game/heist";
+import { parseHeistMode } from "@/lib/game/heist";
 import { Logo } from "@/components/marks";
 import { Panel, Shell } from "@/components/shell";
 import { scoreboardPlayers } from "@/lib/game/scoreboard";
@@ -387,6 +394,7 @@ function HostRemote({
     "finished",
     "surprise",
     "surprise_pick",
+    "cat_bag",
   ].includes(phase);
   const prompt = displayPrompt(sheet?.prompt ?? current?.prompt ?? null);
   const variants = (sheet?.variants ?? []).filter(
@@ -475,16 +483,41 @@ function HostRemote({
                 </span>
               </span>
             </label>
+            <HeistModePicker
+              value={parseHeistMode(room.heist_mode) ?? "off"}
+              disabled={pending}
+              onChange={(mode) => {
+                void fetch("/api/host/heist", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    action: "mode",
+                    code,
+                    phoneToken: token,
+                    mode,
+                  }),
+                }).then(() => requestMatchReload());
+              }}
+            />
             <button
               type="button"
               className="action w-full"
-              disabled={seated.length < 2 || pending}
+              disabled={
+                seated.length <
+                  ((parseHeistMode(room.heist_mode) ?? "off") !== "off"
+                    ? 3
+                    : 2) || pending
+              }
               onClick={() => void run("start")}
             >
               {pending ? "Раздаём поле…" : "Начать игру"}
             </button>
             <PhoneInvite code={code} />
           </section>
+        ) : null}
+
+        {isHeistMatch(phase) ? (
+          <HeistHostBoard code={code} heist={match.heist} now={now} />
         ) : null}
 
         {phase === "board" ? (
@@ -507,6 +540,17 @@ function HostRemote({
           <p className="hand text-2xl text-danger">
             Кот в мешке. {chooser?.nickname ?? "Игрок"} выбирает, кому отдать.
           </p>
+        ) : null}
+
+        {isCatBagPhase(phase) ? (
+          <CatBagStage
+            state={match.catBag}
+            players={players}
+            strokes={match.catBagStrokes}
+            deadline={match.game.deadline}
+            now={now}
+            variant="phone"
+          />
         ) : null}
 
         {isSurprisePhase(phase) && surprise ? (

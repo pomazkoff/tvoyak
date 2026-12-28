@@ -15,6 +15,8 @@ export type RoomRow = {
   host_voice?: boolean | null;
   /** «Сюрпризы»: баффы и дебаффы на 2–3 клетках. null — выключены (старые комнаты). */
   surprises?: boolean | null;
+  /** «Кот в мешке»: случайные интерактивы. null — выключены (старые комнаты). */
+  cat_bag?: boolean | null;
   /** Ведущий-злодей. Нет поля, пока не накатили миграцию. */
   villain?: boolean | null;
   /**
@@ -34,6 +36,11 @@ export type RoomRow = {
    * В ссылки не попадает.
    */
   host_label?: string | null;
+  /**
+   * off / нет поля — обычная партия. final — вместо финала.
+   * extra — после финала. only — только раунд «Ограбление».
+   */
+  heist_mode?: "off" | "final" | "extra" | "only" | null;
   created_at: string;
 };
 

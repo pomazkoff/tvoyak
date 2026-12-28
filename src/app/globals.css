@@ -2748,10 +2748,45 @@ button.media-audio {
   font-weight: 600;
 }
 
+.heist-siren {
+  animation: heist-siren 0.4s steps(2, end) infinite;
+  outline: 4px solid var(--color-danger);
+}
+
+@keyframes heist-siren {
+  50% {
+    background: #f4c7c3;
+  }
+}
+
 .surprise-toggle {
   display: flex;
   align-items: center;
   gap: 0.5em;
+}
+
+.cat-bag-sheet.is-flash {
+  animation: cat-bag-flash 0.7s ease-in-out 3;
+}
+
+@keyframes cat-bag-flash {
+  50% {
+    transform: scale(1.03);
+    filter: brightness(1.08);
+  }
+}
+
+.cat-bag-pad {
+  width: 100%;
+  touch-action: none;
+  border: 2px solid var(--color-ink);
+  background: #f7f6f2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cat-bag-sheet.is-flash {
+    animation: none;
+  }
 }
 
 .villain-banner {

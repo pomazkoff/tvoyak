@@ -8,6 +8,7 @@ import { PICTURE_JUDGE_NOTE } from "@/lib/pictures/rules";
 import { PRICE_CATEGORY, specialCategory } from "@/lib/packs/categories";
 import { isPictureFormat } from "@/lib/pictures/types";
 import { isTogether } from "@/lib/game/together";
+import { maybeStartCatBag } from "@/lib/game/cat-bag-server";
 import { getServiceSupabase } from "@/lib/supabase/admin";
 
 type Rpc = {
@@ -396,6 +397,18 @@ export async function hostAction(input: {
     return { ok: true, host_voice: on };
   }
 
+  if (input.action === "cat_bag") {
+    const on = input.correct === true;
+    if (auth.room.status !== "lobby") return { ok: false, error: "bad_phase" };
+    const { error } = await auth.supabase
+      .from("rooms")
+      .update({ cat_bag: on })
+      .eq("id", auth.room.id)
+      .eq("status", "lobby");
+    if (error) return { ok: false, error: "rpc_failed" };
+    return { ok: true, cat_bag: on };
+  }
+
   if (input.action === "surprises") {
     // «Сюрпризы» включаются только в лобби: клетки отмечает start_game.
     const on = input.correct === true;
@@ -480,6 +493,12 @@ export async function hostAction(input: {
     // Ведущий (живой или бот) может выбрать клетку за игрока — например,
     // когда у выбирающего отвалился телефон.
     if (!input.questionId) return { ok: false, error: "bad_cell" };
+    const surprise = await maybeStartCatBag({
+      code: input.code,
+      questionId: input.questionId,
+      host: true,
+    });
+    if (surprise.started) return { ok: true, catBag: true };
     const picked = await callRpc("host_pick_cell", {
       p_code: input.code,
       p_question_id: input.questionId,

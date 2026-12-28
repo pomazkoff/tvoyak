@@ -31,6 +31,7 @@ export function HomeScreen() {
   const router = useRouter();
   const [hostMode, setHostMode] = useState<HostMode>("human");
   const [playMode, setPlayMode] = useState<PlayMode>("versus");
+  const [catBag, setCatBag] = useState(true);
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +64,7 @@ export function HomeScreen() {
           deviceId: deviceId() ?? undefined,
           hostMode,
           playMode,
+          catBag: playMode === "versus" ? catBag : false,
           companyId: companyId(safeStorage()) ?? undefined,
           utm: utmForApi(),
           ...(categories ? { categories } : {}),
@@ -183,6 +185,24 @@ export function HomeScreen() {
                 sketch={<TogetherSketch />}
               />
             </div>
+            {playMode === "versus" ? (
+              <label className="surprise-toggle mt-4">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="remote-switch"
+                  checked={catBag}
+                  onChange={(event) => setCatBag(event.target.checked)}
+                  name="catBag"
+                />
+                <span>
+                  Кот в мешке
+                  <span className="block text-sm text-muted">
+                    Раз в 6–8 вопросов — случайный сюрприз с телефонов.
+                  </span>
+                </span>
+              </label>
+            ) : null}
             {playMode === "together" ? (
               <p className="mt-3 text-sm text-muted">
                 Одному телевизор не нужен: после создания сядь за стол на этом

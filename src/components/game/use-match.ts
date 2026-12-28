@@ -17,6 +17,7 @@ import {
 } from "@/lib/supabase/browser";
 import { matchPollDelay } from "@/lib/supabase/mode";
 import type { EffectRow, SurpriseRow } from "@/lib/game/surprises";
+import type { CatBagPublic, CatBagStroke } from "@/lib/game/cat-bag";
 import type { PlayerRow, RoomRow } from "@/lib/supabase/types";
 
 export type GameRow = {
@@ -54,6 +55,8 @@ export type MatchState =
       surprises: SurpriseRow[];
       /** Действующие эффекты сюрпризов. */
       effects: EffectRow[];
+      catBag: CatBagPublic | null;
+      catBagStrokes: CatBagStroke[];
     };
 
 const gameColumns =
@@ -102,6 +105,7 @@ export function useMatch(code: string): MatchState {
       // PostgREST отвергает весь select, поэтому пробуем наборы от полного
       // к старому. Старая база остаётся соревновательной и без имени ведущего.
       const selects = [
+        `${roomColumns}, cat_bag, host_label, ${roomTogetherColumns}`,
         `${roomColumns}, host_label, ${roomTogetherColumns}`,
         `${roomColumns}, ${roomTogetherColumns}`,
         `${roomColumns}, host_label`,
@@ -128,6 +132,8 @@ export function useMatch(code: string): MatchState {
         buzzResult,
         surpriseResult,
         effectResult,
+        catBagResult,
+        strokeResult,
       ] = await Promise.all([
         supabase
           .from("players")
@@ -162,6 +168,16 @@ export function useMatch(code: string): MatchState {
           .eq("room_id", room.id)
           .eq("status", "active")
           .order("created_at", { ascending: true }),
+        supabase
+          .from("cat_bag_runs")
+          .select("public_state")
+          .eq("room_id", room.id)
+          .maybeSingle(),
+        supabase
+          .from("cat_bag_strokes")
+          .select("seq, points")
+          .eq("room_id", room.id)
+          .order("seq", { ascending: true }),
       ]);
       if (
         playersResult.error ||
@@ -183,6 +199,13 @@ export function useMatch(code: string): MatchState {
         effects: effectResult.error
           ? []
           : ((effectResult.data ?? []) as EffectRow[]),
+        catBag: catBagResult.error
+          ? null
+          : ((catBagResult.data?.public_state as CatBagPublic | undefined) ??
+            null),
+        catBagStrokes: strokeResult.error
+          ? []
+          : ((strokeResult.data ?? []) as CatBagStroke[]),
       };
     }
 
@@ -242,6 +265,8 @@ export function useMatch(code: string): MatchState {
         "buzzes",
         "room_surprises",
         "room_effects",
+        "cat_bag_runs",
+        "cat_bag_strokes",
       ]) {
         nextChannel.on(
           "postgres_changes",
@@ -334,10 +359,18 @@ export function useMatch(code: string): MatchState {
     async function fire() {
       if (stopped) return;
       try {
-        await getBrowserSupabase().rpc("advance_clock", {
-          p_code: normalized,
-          p_version: clockVersion,
-        });
+        if (clockGame?.phase === "cat_bag") {
+          await fetch("/api/play/cat-bag", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code: normalized, action: "tick" }),
+          });
+        } else {
+          await getBrowserSupabase().rpc("advance_clock", {
+            p_code: normalized,
+            p_version: clockVersion,
+          });
+        }
         await reloadRef.current?.();
       } catch {
         // Сеть мигнула — попробуем ещё раз.
@@ -354,7 +387,7 @@ export function useMatch(code: string): MatchState {
       stopped = true;
       if (timer) clearTimeout(timer);
     };
-  }, [clockId, clockDue, clockVersion, code]);
+  }, [clockId, clockDue, clockVersion, clockGame?.phase, code]);
 
   // Финал у бота: сервер проверяет ответы сам (fuzzy + LLM), даже если
   // телевизор закрыт. Просим об этом один раз на версию партии.

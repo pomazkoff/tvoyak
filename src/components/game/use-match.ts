@@ -18,6 +18,7 @@ import {
 import { matchPollDelay } from "@/lib/supabase/mode";
 import type { EffectRow, SurpriseRow } from "@/lib/game/surprises";
 import type { CatBagPublic, CatBagStroke } from "@/lib/game/cat-bag";
+import type { HeistPublic } from "@/lib/game/heist";
 import type { PlayerRow, RoomRow } from "@/lib/supabase/types";
 
 export type GameRow = {
@@ -57,6 +58,8 @@ export type MatchState =
       effects: EffectRow[];
       catBag: CatBagPublic | null;
       catBagStrokes: CatBagStroke[];
+      /** Публичный снимок «Ограбления». null — раунда нет или нет миграции. */
+      heist: HeistPublic | null;
     };
 
 const gameColumns =
@@ -105,7 +108,12 @@ export function useMatch(code: string): MatchState {
       // PostgREST отвергает весь select, поэтому пробуем наборы от полного
       // к старому. Старая база остаётся соревновательной и без имени ведущего.
       const selects = [
+        `${roomColumns}, cat_bag, heist_mode, host_label, ${roomTogetherColumns}`,
+        // В проде нет host_label: новые колонки читаем и без неё.
+        `${roomColumns}, cat_bag, heist_mode, ${roomTogetherColumns}`,
         `${roomColumns}, cat_bag, host_label, ${roomTogetherColumns}`,
+        `${roomColumns}, cat_bag, ${roomTogetherColumns}`,
+        `${roomColumns}, heist_mode, ${roomTogetherColumns}`,
         `${roomColumns}, host_label, ${roomTogetherColumns}`,
         `${roomColumns}, ${roomTogetherColumns}`,
         `${roomColumns}, host_label`,
@@ -134,6 +142,7 @@ export function useMatch(code: string): MatchState {
         effectResult,
         catBagResult,
         strokeResult,
+        heistResult,
       ] = await Promise.all([
         supabase
           .from("players")
@@ -178,6 +187,11 @@ export function useMatch(code: string): MatchState {
           .select("seq, points")
           .eq("room_id", room.id)
           .order("seq", { ascending: true }),
+        supabase
+          .from("heist_public")
+          .select("payload")
+          .eq("room_id", room.id)
+          .maybeSingle(),
       ]);
       if (
         playersResult.error ||
@@ -206,6 +220,9 @@ export function useMatch(code: string): MatchState {
         catBagStrokes: strokeResult.error
           ? []
           : ((strokeResult.data ?? []) as CatBagStroke[]),
+        heist: heistResult.error
+          ? null
+          : ((heistResult.data?.payload as HeistPublic | undefined) ?? null),
       };
     }
 
@@ -267,6 +284,7 @@ export function useMatch(code: string): MatchState {
         "room_effects",
         "cat_bag_runs",
         "cat_bag_strokes",
+        "heist_public",
       ]) {
         nextChannel.on(
           "postgres_changes",
@@ -352,6 +370,7 @@ export function useMatch(code: string): MatchState {
     if (clockId === null || clockDue === null || clockVersion === null) return;
     const normalized = normalizeRoomCode(code);
     if (!normalized || !isSupabaseConfigured()) return;
+    const heistClock = clockId.includes(":heist");
     let attempt = 0;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -359,7 +378,13 @@ export function useMatch(code: string): MatchState {
     async function fire() {
       if (stopped) return;
       try {
-        if (clockGame?.phase === "cat_bag") {
+        if (heistClock) {
+          await fetch("/api/play/heist", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "tick", code: normalized }),
+          });
+        } else if (clockGame?.phase === "cat_bag") {
           await fetch("/api/play/cat-bag", {
             method: "POST",
             headers: { "Content-Type": "application/json" },

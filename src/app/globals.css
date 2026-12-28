@@ -2748,6 +2748,17 @@ button.media-audio {
   font-weight: 600;
 }
 
+.heist-siren {
+  animation: heist-siren 0.4s steps(2, end) infinite;
+  outline: 4px solid var(--color-danger);
+}
+
+@keyframes heist-siren {
+  50% {
+    background: #f4c7c3;
+  }
+}
+
 .surprise-toggle {
   display: flex;
   align-items: center;

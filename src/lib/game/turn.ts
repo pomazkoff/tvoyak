@@ -9,6 +9,7 @@ import { PRICE_CATEGORY, specialCategory } from "@/lib/packs/categories";
 import { isPictureFormat } from "@/lib/pictures/types";
 import { isTogether } from "@/lib/game/together";
 import { maybeStartCatBag } from "@/lib/game/cat-bag-server";
+import { startHeistIfNeeded } from "@/lib/game/heist-server";
 import { getServiceSupabase } from "@/lib/supabase/admin";
 
 type Rpc = {
@@ -276,7 +277,9 @@ export async function settleBotFinal(code: string) {
   if (!sheet.ok) return { ok: false, error: sheet.error ?? "rpc_failed" };
   if (sheet.host_mode !== "bot") return { ok: false, error: "not_bot" };
   if (sheet.phase !== "judging") return { ok: true, waiting: true };
-  return settleFinal(code, null, false);
+  const settled = await settleFinal(code, null, false);
+  if (settled.ok === true) await startHeistIfNeeded(code);
+  return settled;
 }
 
 async function loadFinalDecisions(code: string): Promise<
@@ -432,7 +435,9 @@ export async function hostAction(input: {
   }
 
   if (input.action === "start") {
-    return callRpc("start_game", { p_code: input.code });
+    const started = await callRpc("start_game", { p_code: input.code });
+    if (started.ok === true) await startHeistIfNeeded(input.code);
+    return started;
   }
   const together =
     input.action === "open_buzz" ||
@@ -453,7 +458,9 @@ export async function hostAction(input: {
     });
   }
   if (input.action === "continue") {
-    return callRpc("continue_game", { p_code: input.code });
+    const continued = await callRpc("continue_game", { p_code: input.code });
+    if (continued.ok === true) await startHeistIfNeeded(input.code);
+    return continued;
   }
   if (input.action === "clue") {
     return callRpc("host_sheet", { p_code: input.code });
@@ -468,7 +475,13 @@ export async function hostAction(input: {
     });
   }
   if (input.action === "finalize") {
-    return settleFinal(input.code, input.decisions ?? null, true);
+    const settled = await settleFinal(
+      input.code,
+      input.decisions ?? null,
+      true,
+    );
+    if (settled.ok === true) await startHeistIfNeeded(input.code);
+    return settled;
   }
   if (input.action === "media_start") {
     // Ведущий включил трек/видео на общем экране — телефоны «не у экрана»

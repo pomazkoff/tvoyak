@@ -34,6 +34,11 @@ export type RoomRow = {
    * В ссылки не попадает.
    */
   host_label?: string | null;
+  /**
+   * off / нет поля — обычная партия. final — вместо финала.
+   * extra — после финала. only — только раунд «Ограбление».
+   */
+  heist_mode?: "off" | "final" | "extra" | "only" | null;
   created_at: string;
 };
 

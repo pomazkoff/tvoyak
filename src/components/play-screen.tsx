@@ -13,6 +13,7 @@ import {
 } from "@/components/game/cat-bag";
 import { FinaleLoop } from "@/components/game/finale-loop";
 import { TogetherAnswer, TogetherFinale } from "@/components/game/together";
+import { HeistPhone, isHeistMatch } from "@/components/game/heist";
 import {
   EffectBadges,
   SurpriseChooser,
@@ -575,6 +576,19 @@ function PlayTurn({
       <p className="text-muted">
         Ведущий ещё не начал партию. Очки появятся на поле.
       </p>
+    );
+  }
+
+  if (isHeistMatch(game.phase)) {
+    return (
+      <HeistPhone
+        code={code}
+        token={session.token}
+        playerId={session.playerId}
+        heist={match.heist}
+        now={now}
+        spectator={session.role !== "player"}
+      />
     );
   }
 

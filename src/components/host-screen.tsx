@@ -58,6 +58,12 @@ import { Logo } from "@/components/marks";
 import { SeasonalLine } from "@/components/seasonal/seasonal-line";
 import { Panel, Shell } from "@/components/shell";
 import { FinaleLoop } from "@/components/game/finale-loop";
+import {
+  HeistHostBoard,
+  HeistModePicker,
+  isHeistMatch,
+} from "@/components/game/heist";
+import { parseHeistMode, type HeistMode } from "@/lib/game/heist";
 import { InviteShare } from "@/components/game/invite-share";
 import { StyledQr } from "@/components/styled-qr";
 import { isQuestionMusicPhase, mediaPlaysSound } from "@/lib/game/music-pause";
@@ -567,6 +573,21 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
           phoneHost={phoneHost}
           surprises={match.room.surprises === true}
           onSurprises={(on) => void run("surprises", { correct: on })}
+          heistMode={parseHeistMode(match.room.heist_mode) ?? "off"}
+          onHeistMode={(mode) => {
+            const secret = readHostSecret(normalized);
+            if (!secret) return;
+            void fetch("/api/host/heist", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: "mode",
+                code: normalized,
+                hostSecret: secret,
+                mode,
+              }),
+            }).then(() => requestMatchReload());
+          }}
         />
       </>
     );
@@ -675,6 +696,8 @@ function Lobby({
   phoneHost,
   surprises,
   onSurprises,
+  heistMode,
+  onHeistMode,
 }: {
   code: string;
   players: PlayerRow[];
@@ -691,6 +714,8 @@ function Lobby({
   phoneHost: boolean;
   surprises: boolean;
   onSurprises: (on: boolean) => void;
+  heistMode: HeistMode;
+  onHeistMode: (mode: HeistMode) => void;
 }) {
   const seated = scoreboardPlayers(players);
   const need = minPlayers(playMode);
@@ -832,6 +857,13 @@ function Lobby({
           <TogetherSeat code={code} />
         ) : null}
         {ownsRoom && playMode !== "together" ? (
+          <HeistModePicker
+            value={heistMode}
+            disabled={pending}
+            onChange={onHeistMode}
+          />
+        ) : null}
+        {ownsRoom && playMode !== "together" ? (
           <label className="surprise-toggle mt-6">
             <input
               type="checkbox"
@@ -862,17 +894,23 @@ function Lobby({
         ) : null}
         <button
           type="button"
-          disabled={!ownsRoom || seated.length < need || pending}
+          disabled={
+            !ownsRoom ||
+            seated.length < (heistMode !== "off" ? 3 : need) ||
+            pending
+          }
           onClick={onStart}
           className="action mt-6"
         >
           {pending ? "Раздаём поле…" : "Начать игру"}
         </button>
         <p className="mt-2 text-sm text-muted">
-          {seated.length < need
+          {seated.length < (heistMode !== "off" ? 3 : need)
             ? playMode === "together"
               ? "Нужен хотя бы один игрок. Можно сесть прямо здесь."
-              : "Нужно минимум два игрока."
+              : heistMode !== "off"
+                ? "Для ограбления нужно минимум три игрока."
+                : "Нужно минимум два игрока."
             : `${seated.length}/10`}
         </p>
       </div>
@@ -989,6 +1027,9 @@ function GameView({
           <p className="text-danger" role="alert">
             {error}
           </p>
+        ) : null}
+        {isHeistMatch(game.phase) ? (
+          <HeistHostBoard code={code} heist={match.heist} now={now} />
         ) : null}
         {game.phase === "board" ? (
           <p className="pick-prompt hand">

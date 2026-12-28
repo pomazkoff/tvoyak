@@ -17,6 +17,7 @@ import {
 } from "@/lib/supabase/browser";
 import { matchPollDelay } from "@/lib/supabase/mode";
 import type { EffectRow, SurpriseRow } from "@/lib/game/surprises";
+import type { HeistPublic } from "@/lib/game/heist";
 import type { PlayerRow, RoomRow } from "@/lib/supabase/types";
 
 export type GameRow = {
@@ -54,6 +55,8 @@ export type MatchState =
       surprises: SurpriseRow[];
       /** Действующие эффекты сюрпризов. */
       effects: EffectRow[];
+      /** Публичный снимок «Ограбления». null — раунда нет или нет миграции. */
+      heist: HeistPublic | null;
     };
 
 const gameColumns =
@@ -102,6 +105,7 @@ export function useMatch(code: string): MatchState {
       // PostgREST отвергает весь select, поэтому пробуем наборы от полного
       // к старому. Старая база остаётся соревновательной и без имени ведущего.
       const selects = [
+        `${roomColumns}, host_label, heist_mode, ${roomTogetherColumns}`,
         `${roomColumns}, host_label, ${roomTogetherColumns}`,
         `${roomColumns}, ${roomTogetherColumns}`,
         `${roomColumns}, host_label`,
@@ -128,6 +132,7 @@ export function useMatch(code: string): MatchState {
         buzzResult,
         surpriseResult,
         effectResult,
+        heistResult,
       ] = await Promise.all([
         supabase
           .from("players")
@@ -162,6 +167,11 @@ export function useMatch(code: string): MatchState {
           .eq("room_id", room.id)
           .eq("status", "active")
           .order("created_at", { ascending: true }),
+        supabase
+          .from("heist_public")
+          .select("payload")
+          .eq("room_id", room.id)
+          .maybeSingle(),
       ]);
       if (
         playersResult.error ||
@@ -183,6 +193,9 @@ export function useMatch(code: string): MatchState {
         effects: effectResult.error
           ? []
           : ((effectResult.data ?? []) as EffectRow[]),
+        heist: heistResult.error
+          ? null
+          : ((heistResult.data?.payload as HeistPublic | undefined) ?? null),
       };
     }
 
@@ -242,6 +255,7 @@ export function useMatch(code: string): MatchState {
         "buzzes",
         "room_surprises",
         "room_effects",
+        "heist_public",
       ]) {
         nextChannel.on(
           "postgres_changes",
@@ -327,6 +341,7 @@ export function useMatch(code: string): MatchState {
     if (clockId === null || clockDue === null || clockVersion === null) return;
     const normalized = normalizeRoomCode(code);
     if (!normalized || !isSupabaseConfigured()) return;
+    const heistClock = clockId.includes(":heist");
     let attempt = 0;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -334,10 +349,18 @@ export function useMatch(code: string): MatchState {
     async function fire() {
       if (stopped) return;
       try {
-        await getBrowserSupabase().rpc("advance_clock", {
-          p_code: normalized,
-          p_version: clockVersion,
-        });
+        if (heistClock) {
+          await fetch("/api/play/heist", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "tick", code: normalized }),
+          });
+        } else {
+          await getBrowserSupabase().rpc("advance_clock", {
+            p_code: normalized,
+            p_version: clockVersion,
+          });
+        }
         await reloadRef.current?.();
       } catch {
         // Сеть мигнула — попробуем ещё раз.

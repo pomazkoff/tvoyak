@@ -93,7 +93,7 @@ export function RemoteStage({
     roundCells.every((cell) => cell.status === "hidden");
   const showSheet =
     Boolean(current?.prompt) &&
-    !["board", "cat_pick", "finished", "lobby"].includes(game.phase);
+    !["board", "cat_pick", "cat_bag", "finished", "lobby"].includes(game.phase);
   const assigned =
     current?.special === "cat"
       ? players.find((player) => player.id === current.assigned_player_id)
@@ -111,6 +111,13 @@ export function RemoteStage({
           title={`Итоги ${game.round - 1}-го раунда`}
           players={players}
         />
+      ) : null}
+
+      {game.phase === "cat_bag" ? (
+        <div className="remote-cat" role="status">
+          <p className="tape tape-red poster">Кот в мешке!</p>
+          <p className="mt-2">Сюрприз на общем экране. Играйте с телефона.</p>
+        </div>
       ) : null}
 
       {game.phase === "cat_pick" ? (

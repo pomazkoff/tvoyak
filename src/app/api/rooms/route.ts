@@ -22,6 +22,7 @@ export async function POST(request: Request) {
   let device: string | null = null;
   // null — автоподбор при старте, как раньше. Массив — закреплённые 12 тем.
   let board: string[] | null = null;
+  let catBag = true;
   let utmRaw: unknown;
   try {
     const body = (await request.json()) as {
@@ -30,6 +31,7 @@ export async function POST(request: Request) {
       companyId?: unknown;
       deviceId?: unknown;
       categories?: unknown;
+      catBag?: unknown;
       utm?: unknown;
     };
     utmRaw = body?.utm;
@@ -44,6 +46,9 @@ export async function POST(request: Request) {
       return Response.json({ error: "bad_play_mode" }, { status: 400 });
     }
     playMode = parsedPlay;
+    if (body?.catBag === false) catBag = false;
+    else if (body?.catBag === true || body?.catBag === undefined) catBag = true;
+    else return Response.json({ error: "bad_cat_bag" }, { status: 400 });
     if (body?.categories !== undefined && body.categories !== null) {
       const parsed = parseThemeBoard(body.categories);
       if (!parsed)
@@ -100,8 +105,13 @@ export async function POST(request: Request) {
       // Новые комнаты — со «Сюрпризами» (в лобби можно выключить). Старые
       // комнаты (null) живут без них. «Вместе» без сюрпризов: баффы
       // перекладывают личные очки, а здесь счёт общий.
-      const patch: { surprises: boolean; play_mode?: PlayMode } = {
+      const patch: {
+        surprises: boolean;
+        cat_bag: boolean;
+        play_mode?: PlayMode;
+      } = {
         surprises: playMode !== "together",
+        cat_bag: playMode !== "together" && catBag,
       };
       if (playMode === "together") patch.play_mode = "together";
       const { error: surpriseError } = await supabase
@@ -110,7 +120,15 @@ export async function POST(request: Request) {
         .eq("id", result.room_id);
       if (surpriseError) {
         console.error("room_surprises", surpriseError.code);
-        if (playMode === "together") {
+        const { error: legacyError } = await supabase
+          .from("rooms")
+          .update({
+            surprises: playMode !== "together",
+            ...(playMode === "together" ? { play_mode: "together" } : {}),
+          })
+          .eq("id", result.room_id);
+        if (legacyError) console.error("room_surprises_legacy", legacyError.code);
+        if (playMode === "together" && legacyError) {
           const { error: dropError } = await supabase
             .from("rooms")
             .delete()

@@ -20,6 +20,7 @@ alter table public.game_states add constraint game_states_phase_check check (
   phase = any (array[
     'lobby', 'board', 'cat_pick', 'surprise', 'surprise_pick', 'question',
     'buzzing', 'answering', 'judging', 'reveal', 'wager', 'final_answer',
+    'cat_bag',
     'heist', 'heist_vote', 'heist_choice',
     'finished'
   ]::text[])

@@ -17,6 +17,7 @@ import {
 } from "@/lib/supabase/browser";
 import { matchPollDelay } from "@/lib/supabase/mode";
 import type { EffectRow, SurpriseRow } from "@/lib/game/surprises";
+import type { CatBagPublic, CatBagStroke } from "@/lib/game/cat-bag";
 import type { HeistPublic } from "@/lib/game/heist";
 import type { PlayerRow, RoomRow } from "@/lib/supabase/types";
 
@@ -55,6 +56,8 @@ export type MatchState =
       surprises: SurpriseRow[];
       /** Действующие эффекты сюрпризов. */
       effects: EffectRow[];
+      catBag: CatBagPublic | null;
+      catBagStrokes: CatBagStroke[];
       /** Публичный снимок «Ограбления». null — раунда нет или нет миграции. */
       heist: HeistPublic | null;
     };
@@ -105,7 +108,12 @@ export function useMatch(code: string): MatchState {
       // PostgREST отвергает весь select, поэтому пробуем наборы от полного
       // к старому. Старая база остаётся соревновательной и без имени ведущего.
       const selects = [
-        `${roomColumns}, host_label, heist_mode, ${roomTogetherColumns}`,
+        `${roomColumns}, cat_bag, heist_mode, host_label, ${roomTogetherColumns}`,
+        // В проде нет host_label: новые колонки читаем и без неё.
+        `${roomColumns}, cat_bag, heist_mode, ${roomTogetherColumns}`,
+        `${roomColumns}, cat_bag, host_label, ${roomTogetherColumns}`,
+        `${roomColumns}, cat_bag, ${roomTogetherColumns}`,
+        `${roomColumns}, heist_mode, ${roomTogetherColumns}`,
         `${roomColumns}, host_label, ${roomTogetherColumns}`,
         `${roomColumns}, ${roomTogetherColumns}`,
         `${roomColumns}, host_label`,
@@ -132,6 +140,8 @@ export function useMatch(code: string): MatchState {
         buzzResult,
         surpriseResult,
         effectResult,
+        catBagResult,
+        strokeResult,
         heistResult,
       ] = await Promise.all([
         supabase
@@ -168,6 +178,16 @@ export function useMatch(code: string): MatchState {
           .eq("status", "active")
           .order("created_at", { ascending: true }),
         supabase
+          .from("cat_bag_runs")
+          .select("public_state")
+          .eq("room_id", room.id)
+          .maybeSingle(),
+        supabase
+          .from("cat_bag_strokes")
+          .select("seq, points")
+          .eq("room_id", room.id)
+          .order("seq", { ascending: true }),
+        supabase
           .from("heist_public")
           .select("payload")
           .eq("room_id", room.id)
@@ -193,6 +213,13 @@ export function useMatch(code: string): MatchState {
         effects: effectResult.error
           ? []
           : ((effectResult.data ?? []) as EffectRow[]),
+        catBag: catBagResult.error
+          ? null
+          : ((catBagResult.data?.public_state as CatBagPublic | undefined) ??
+            null),
+        catBagStrokes: strokeResult.error
+          ? []
+          : ((strokeResult.data ?? []) as CatBagStroke[]),
         heist: heistResult.error
           ? null
           : ((heistResult.data?.payload as HeistPublic | undefined) ?? null),
@@ -255,6 +282,8 @@ export function useMatch(code: string): MatchState {
         "buzzes",
         "room_surprises",
         "room_effects",
+        "cat_bag_runs",
+        "cat_bag_strokes",
         "heist_public",
       ]) {
         nextChannel.on(
@@ -355,6 +384,12 @@ export function useMatch(code: string): MatchState {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ action: "tick", code: normalized }),
           });
+        } else if (clockGame?.phase === "cat_bag") {
+          await fetch("/api/play/cat-bag", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code: normalized, action: "tick" }),
+          });
         } else {
           await getBrowserSupabase().rpc("advance_clock", {
             p_code: normalized,
@@ -377,7 +412,7 @@ export function useMatch(code: string): MatchState {
       stopped = true;
       if (timer) clearTimeout(timer);
     };
-  }, [clockId, clockDue, clockVersion, code]);
+  }, [clockId, clockDue, clockVersion, clockGame?.phase, code]);
 
   // Финал у бота: сервер проверяет ответы сам (fuzzy + LLM), даже если
   // телевизор закрыт. Просим об этом один раз на версию партии.

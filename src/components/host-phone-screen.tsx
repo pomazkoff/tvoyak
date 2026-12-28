@@ -7,6 +7,7 @@ import { displayPrompt } from "@/lib/game/prompt";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { Board } from "@/components/game/board";
+import { CatBagStage, isCatBagPhase } from "@/components/game/cat-bag";
 import {
   EffectBadges,
   SurpriseChooser,
@@ -392,6 +393,7 @@ function HostRemote({
     "finished",
     "surprise",
     "surprise_pick",
+    "cat_bag",
   ].includes(phase);
   const prompt = displayPrompt(sheet?.prompt ?? current?.prompt ?? null);
   const variants = (sheet?.variants ?? []).filter(
@@ -537,6 +539,17 @@ function HostRemote({
           <p className="hand text-2xl text-danger">
             Кот в мешке. {chooser?.nickname ?? "Игрок"} выбирает, кому отдать.
           </p>
+        ) : null}
+
+        {isCatBagPhase(phase) ? (
+          <CatBagStage
+            state={match.catBag}
+            players={players}
+            strokes={match.catBagStrokes}
+            deadline={match.game.deadline}
+            now={now}
+            variant="phone"
+          />
         ) : null}
 
         {isSurprisePhase(phase) && surprise ? (

@@ -17,6 +17,7 @@ import {
   currentSurprise,
   isSurprisePhase,
 } from "@/components/game/surprise";
+import { CatBagStage, isCatBagPhase } from "@/components/game/cat-bag";
 import {
   HoldToReveal,
   HostMoves,
@@ -976,7 +977,7 @@ function GameView({
   const left = secondsLeft(game.deadline, now);
   const showSheet =
     Boolean(current?.prompt) &&
-    !["board", "cat_pick", "finished", "lobby"].includes(game.phase);
+    !["board", "cat_pick", "cat_bag", "finished", "lobby"].includes(game.phase);
   // Видео и музыка остаются на месте и при ответе: снимаются только полоски.
   // Картиночные задания (ребус, фрагмент…) остаются и при ответе — целиком,
   // с подписью автора.
@@ -1057,6 +1058,16 @@ function GameView({
           <p className="hand absolute text-4xl text-danger">
             Кот в мешке. {chooser?.nickname ?? "Игрок"} выбирает, кому отдать.
           </p>
+        ) : null}
+        {isCatBagPhase(game.phase) ? (
+          <CatBagStage
+            state={match.catBag}
+            players={players}
+            strokes={match.catBagStrokes}
+            deadline={game.deadline}
+            now={now}
+            variant="tv"
+          />
         ) : null}
         {isSurprisePhase(game.phase) && surprise ? (
           <SurpriseRoulette

@@ -2765,6 +2765,30 @@ button.media-audio {
   gap: 0.5em;
 }
 
+.cat-bag-sheet.is-flash {
+  animation: cat-bag-flash 0.7s ease-in-out 3;
+}
+
+@keyframes cat-bag-flash {
+  50% {
+    transform: scale(1.03);
+    filter: brightness(1.08);
+  }
+}
+
+.cat-bag-pad {
+  width: 100%;
+  touch-action: none;
+  border: 2px solid var(--color-ink);
+  background: #f7f6f2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cat-bag-sheet.is-flash {
+    animation: none;
+  }
+}
+
 @keyframes surprise-spin {
   from {
     transform: translateY(0);

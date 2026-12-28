@@ -6,6 +6,11 @@ import { vkGoal } from "@/lib/analytics/vk-pixel";
 import { displayPrompt } from "@/lib/game/prompt";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Board } from "@/components/game/board";
+import {
+  CatBagPhone,
+  CatBagStage,
+  isCatBagPhase,
+} from "@/components/game/cat-bag";
 import { FinaleLoop } from "@/components/game/finale-loop";
 import { TogetherAnswer, TogetherFinale } from "@/components/game/together";
 import { HeistPhone, isHeistMatch } from "@/components/game/heist";
@@ -726,7 +731,10 @@ function PlayTurn({
       game.phase !== "board" ? (
         <SurpriseStrip match={match} className="mt-1" />
       ) : null}
-      {current?.prompt && game.phase !== "board" && !remote ? (
+      {current?.prompt &&
+      game.phase !== "board" &&
+      game.phase !== "cat_bag" &&
+      !remote ? (
         <p
           className={`phone-q mt-1 ${otherName ? "struck" : ""}`}
           data-scrambled={scrambled ? "yes" : undefined}
@@ -754,19 +762,62 @@ function PlayTurn({
         </p>
       ) : null}
 
+      {isCatBagPhase(game.phase) ? (
+        <>
+          <CatBagStage
+            state={match.catBag}
+            players={players}
+            strokes={match.catBagStrokes}
+            deadline={game.deadline}
+            now={now}
+            variant="phone"
+          />
+          {session.role === "player" ? (
+            <CatBagPhone
+              code={code}
+              token={session.token}
+              playerId={session.playerId}
+              state={match.catBag}
+              players={players}
+              strokes={match.catBagStrokes}
+            />
+          ) : null}
+        </>
+      ) : null}
+
       {game.phase === "board" || (remote && game.phase === "cat_pick") ? (
         <Board
           cells={board}
           round={game.round}
           activeId={remote ? game.current_question_id : undefined}
           canPick={game.phase === "board" && iChoose && !pending}
-          onPick={(cell) =>
-            void rpc("pick_cell", {
-              p_code: code,
-              p_player_token: session.token,
-              p_question_id: cell.id,
-            })
-          }
+          onPick={(cell) => {
+            void (async () => {
+              setPending(true);
+              setError(null);
+              try {
+                const response = await fetch("/api/play/pick", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    code,
+                    token: session.token,
+                    questionId: cell.id,
+                  }),
+                });
+                const result = (await response.json()) as {
+                  ok?: boolean;
+                  error?: string;
+                };
+                if (result.ok !== true) setError(messageFor(result.error));
+              } catch {
+                setError(messageFor("network"));
+              } finally {
+                setPending(false);
+                requestMatchReload();
+              }
+            })();
+          }}
           onRefuse={() =>
             setError(
               chooser

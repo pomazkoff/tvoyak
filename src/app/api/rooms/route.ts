@@ -22,6 +22,7 @@ export async function POST(request: Request) {
   let device: string | null = null;
   // null — автоподбор при старте, как раньше. Массив — закреплённые 12 тем.
   let board: string[] | null = null;
+  let villain = false;
   let utmRaw: unknown;
   try {
     const body = (await request.json()) as {
@@ -30,8 +31,10 @@ export async function POST(request: Request) {
       companyId?: unknown;
       deviceId?: unknown;
       categories?: unknown;
+      villain?: unknown;
       utm?: unknown;
     };
+    villain = body?.villain === true;
     utmRaw = body?.utm;
     device = isDeviceId(body?.deviceId) ? body.deviceId : null;
     company = isCompanyId(body?.companyId) ? body.companyId : null;
@@ -100,9 +103,14 @@ export async function POST(request: Request) {
       // Новые комнаты — со «Сюрпризами» (в лобби можно выключить). Старые
       // комнаты (null) живут без них. «Вместе» без сюрпризов: баффы
       // перекладывают личные очки, а здесь счёт общий.
-      const patch: { surprises: boolean; play_mode?: PlayMode } = {
+      const patch: {
+        surprises: boolean;
+        play_mode?: PlayMode;
+        villain?: boolean;
+      } = {
         surprises: playMode !== "together",
       };
+      if (villain) patch.villain = true;
       if (playMode === "together") patch.play_mode = "together";
       const { error: surpriseError } = await supabase
         .from("rooms")
@@ -110,6 +118,12 @@ export async function POST(request: Request) {
         .eq("id", result.room_id);
       if (surpriseError) {
         console.error("room_surprises", surpriseError.code);
+        if (villain) {
+          return Response.json(
+            { error: "villain_unavailable" },
+            { status: 503 },
+          );
+        }
         if (playMode === "together") {
           const { error: dropError } = await supabase
             .from("rooms")

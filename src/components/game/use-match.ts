@@ -17,6 +17,7 @@ import {
 } from "@/lib/supabase/browser";
 import { matchPollDelay } from "@/lib/supabase/mode";
 import type { EffectRow, SurpriseRow } from "@/lib/game/surprises";
+import { parseVillainState, type VillainPublicState } from "@/lib/game/villain";
 import type { PlayerRow, RoomRow } from "@/lib/supabase/types";
 
 export type GameRow = {
@@ -54,6 +55,8 @@ export type MatchState =
       surprises: SurpriseRow[];
       /** Действующие эффекты сюрпризов. */
       effects: EffectRow[];
+      /** Состояние «Ведущего-злодея». null — режим выключен или миграции нет. */
+      villain: VillainPublicState | null;
     };
 
 const gameColumns =
@@ -102,6 +105,7 @@ export function useMatch(code: string): MatchState {
       // PostgREST отвергает весь select, поэтому пробуем наборы от полного
       // к старому. Старая база остаётся соревновательной и без имени ведущего.
       const selects = [
+        `${roomColumns}, villain, host_label, ${roomTogetherColumns}`,
         `${roomColumns}, host_label, ${roomTogetherColumns}`,
         `${roomColumns}, ${roomTogetherColumns}`,
         `${roomColumns}, host_label`,
@@ -128,6 +132,7 @@ export function useMatch(code: string): MatchState {
         buzzResult,
         surpriseResult,
         effectResult,
+        villainResult,
       ] = await Promise.all([
         supabase
           .from("players")
@@ -162,6 +167,13 @@ export function useMatch(code: string): MatchState {
           .eq("room_id", room.id)
           .eq("status", "active")
           .order("created_at", { ascending: true }),
+        supabase
+          .from("room_villain")
+          .select(
+            "line, line_seq, event, curse, rule, llm_calls, questions_played",
+          )
+          .eq("room_id", room.id)
+          .maybeSingle(),
       ]);
       if (
         playersResult.error ||
@@ -183,6 +195,10 @@ export function useMatch(code: string): MatchState {
         effects: effectResult.error
           ? []
           : ((effectResult.data ?? []) as EffectRow[]),
+        villain:
+          room.villain === true && !villainResult.error
+            ? parseVillainState(villainResult.data)
+            : null,
       };
     }
 
@@ -242,6 +258,7 @@ export function useMatch(code: string): MatchState {
         "buzzes",
         "room_surprises",
         "room_effects",
+        "room_villain",
       ]) {
         nextChannel.on(
           "postgres_changes",

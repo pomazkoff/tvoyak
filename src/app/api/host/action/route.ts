@@ -86,6 +86,11 @@ export async function POST(request: Request) {
     if (billedRoom && result.ok !== true) {
       await releaseGame(getServiceSupabase(), billedRoom);
     }
+    if (result.ok === true && typeof body.code === "string") {
+      const { scheduleVillainPolish } =
+        await import("@/lib/game/villain-server");
+      scheduleVillainPolish(body.code);
+    }
     if (
       body.action === "start" &&
       result.ok === true &&

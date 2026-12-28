@@ -74,6 +74,7 @@ import {
   isSurpriseEffect,
 } from "@/lib/game/surprises";
 import { verdictLine } from "@/lib/game/verdict-speech";
+import { VillainBanner } from "@/components/game/villain";
 import { normalizeRoomCode } from "@/lib/rooms/codes";
 import { messageFor } from "@/lib/rooms/messages";
 import {
@@ -115,6 +116,9 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
   const [hostCopied, setHostCopied] = useState<"idle" | "copied" | "failed">(
     "idle",
   );
+  const [villainVoice, setVillainVoice] = useState(true);
+  const villainSeq =
+    match.status === "ready" ? (match.villain?.lineSeq ?? 0) : 0;
 
   // Ссылка ведущего (#k=…): сохраняем ключ для этого адреса и сразу стираем
   // его из адресной строки и истории.
@@ -297,6 +301,17 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
     armSpeechUnlock();
     armAudioUnlock();
   }, []);
+
+  useEffect(() => {
+    if (!normalized || !ownsRoom || villainSeq < 1) return;
+    const hostSecret = readHostSecret(normalized);
+    if (!hostSecret) return;
+    void fetch("/api/villain/nudge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: normalized, hostSecret }),
+    }).then(() => requestMatchReload());
+  }, [normalized, ownsRoom, villainSeq]);
 
   // Прогрев на раунд: пока игроки выбирают клетку, сервер заранее
   // синтезирует вопросы раунда, и на открытии звук уже в кэше.
@@ -566,6 +581,8 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
           phoneHost={phoneHost}
           surprises={match.room.surprises === true}
           onSurprises={(on) => void run("surprises", { correct: on })}
+          villain={match.room.villain === true}
+          onVillain={(on) => void run("villain", { correct: on })}
         />
       </>
     );
@@ -593,6 +610,8 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
         hostStartsMedia={match.room.host_starts_media}
         hostMode={match.room.host_mode}
         mediaHold={mediaHold}
+        villainVoice={villainVoice}
+        onVillainVoice={setVillainVoice}
         onHostPick={(questionId) => void run("pick", { questionId })}
         onBlockedPick={(nickname) =>
           showToast(`Выбирает ${nickname} с телефона`)
@@ -674,6 +693,8 @@ function Lobby({
   phoneHost,
   surprises,
   onSurprises,
+  villain,
+  onVillain,
 }: {
   code: string;
   players: PlayerRow[];
@@ -690,6 +711,8 @@ function Lobby({
   phoneHost: boolean;
   surprises: boolean;
   onSurprises: (on: boolean) => void;
+  villain: boolean;
+  onVillain: (on: boolean) => void;
 }) {
   const seated = scoreboardPlayers(players);
   const need = minPlayers(playMode);
@@ -830,6 +853,25 @@ function Lobby({
         {ownsRoom && playMode === "together" ? (
           <TogetherSeat code={code} />
         ) : null}
+        {ownsRoom ? (
+          <label className="surprise-toggle mt-6">
+            <input
+              type="checkbox"
+              role="switch"
+              className="remote-switch"
+              checked={villain}
+              disabled={pending}
+              onChange={(event) => onVillain(event.target.checked)}
+              name="villain"
+            />
+            <span>
+              Ведущий-злодей
+              <span className="block text-sm text-muted">
+                Подколки по имени, условия на вопрос и редкая смена правил.
+              </span>
+            </span>
+          </label>
+        ) : null}
         {ownsRoom && playMode !== "together" ? (
           <label className="surprise-toggle mt-6">
             <input
@@ -894,6 +936,8 @@ function GameView({
   hostStartsMedia,
   hostMode,
   mediaHold,
+  villainVoice,
+  onVillainVoice,
   onHostPick,
   onBlockedPick,
 }: {
@@ -912,6 +956,8 @@ function GameView({
   hostMode: "human" | "bot";
   /** Ведущий ещё читает вопрос — трек/видео ждёт. */
   mediaHold: boolean;
+  villainVoice: boolean;
+  onVillainVoice: (on: boolean) => void;
   onHostPick: (questionId: string) => void;
   onBlockedPick: (nickname: string) => void;
 }) {
@@ -988,6 +1034,14 @@ function GameView({
           <p className="text-danger" role="alert">
             {error}
           </p>
+        ) : null}
+        {match.villain ? (
+          <VillainBanner
+            villain={match.villain}
+            voiceOn={villainVoice}
+            showVoiceToggle
+            onVoice={onVillainVoice}
+          />
         ) : null}
         {game.phase === "board" ? (
           <p className="pick-prompt hand">

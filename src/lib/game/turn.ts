@@ -4,6 +4,12 @@ import { isLlmCheckEnabled, judgeWithOpenRouter } from "@/lib/answers/llm";
 import { priceWithinTolerance } from "@/lib/answers/price";
 import { requireHostOrPhone } from "@/lib/game/host-auth";
 import { answerFormatOk, isAnswerFormat } from "@/lib/game/surprises";
+import { curseFormatOk } from "@/lib/game/villain";
+import {
+  curseForAnswer,
+  judgedAnswerText,
+  scheduleVillainPolish,
+} from "@/lib/game/villain-server";
 import { PICTURE_JUDGE_NOTE } from "@/lib/pictures/rules";
 import { PRICE_CATEGORY, specialCategory } from "@/lib/packs/categories";
 import { isPictureFormat } from "@/lib/pictures/types";
@@ -163,12 +169,17 @@ async function submitTogetherAnswer(code: string, token: string, text: string) {
     return { ok: false, error: begun.error ?? "rpc_failed" };
   }
   const raw = String(begun.raw_text ?? text);
-  const verdict = await judgeText(
-    raw,
-    String(begun.expected ?? ""),
-    asVariants(begun.variants),
-    () => questionContext(begun.question_id),
-  );
+  const curse = curseForAnswer(begun, begun.player_id);
+  const judged = judgedAnswerText(raw, curse);
+  const verdict =
+    curse && !curseFormatOk(curse, raw)
+      ? { correct: false, method: "format" as const }
+      : await judgeText(
+          judged,
+          String(begun.expected ?? ""),
+          asVariants(begun.variants),
+          () => questionContext(begun.question_id),
+        );
   const applied = await callRpc("together_resolve", {
     p_code: code,
     p_player_id: begun.player_id ?? null,
@@ -179,6 +190,7 @@ async function submitTogetherAnswer(code: string, token: string, text: string) {
     return { ok: false, error: applied.error ?? "rpc_failed" };
   }
   const revealed = applied.revealed === true;
+  scheduleVillainPolish(code);
   return {
     ok: true,
     resolved: true,
@@ -216,11 +228,14 @@ export async function submitPlayerAnswer(
     // «Сюрприз»: ответ только КАПСОМ / одним словом. Не тот формат —
     // неверно без проверки по смыслу (сервер всё равно это перепроверит).
     const format = isAnswerFormat(begun.format) ? begun.format : null;
+    const curse = curseForAnswer(begun, begun.player_id);
+    const judged = judgedAnswerText(raw, curse);
     const verdict =
-      format && !answerFormatOk(format, raw)
+      (format && !answerFormatOk(format, raw)) ||
+      (curse && !curseFormatOk(curse, raw))
         ? { correct: false, method: "format" as const }
         : await judgeText(
-            raw,
+            judged,
             String(begun.expected ?? ""),
             asVariants(begun.variants),
             () => questionContext(begun.question_id),
@@ -232,6 +247,7 @@ export async function submitPlayerAnswer(
         p_method: verdict.method,
         p_player_id: begun.player_id ?? null,
       });
+      scheduleVillainPolish(code);
       return { ok: applied.ok !== false, error: applied.error, resolved: true };
     }
     await callRpc("note_suggestion", {
@@ -239,6 +255,7 @@ export async function submitPlayerAnswer(
       p_correct: verdict.correct,
       p_method: verdict.method,
     });
+    scheduleVillainPolish(code);
     return { ok: true, judging: true };
   }
 
@@ -396,6 +413,18 @@ export async function hostAction(input: {
     return { ok: true, host_voice: on };
   }
 
+  if (input.action === "villain") {
+    const on = input.correct === true;
+    if (auth.room.status !== "lobby") return { ok: false, error: "bad_phase" };
+    const { error } = await auth.supabase
+      .from("rooms")
+      .update({ villain: on })
+      .eq("id", auth.room.id)
+      .eq("status", "lobby");
+    if (error) return { ok: false, error: "villain_unavailable" };
+    return { ok: true, villain: on };
+  }
+
   if (input.action === "surprises") {
     // «Сюрпризы» включаются только в лобби: клетки отмечает start_game.
     const on = input.correct === true;
@@ -419,7 +448,9 @@ export async function hostAction(input: {
   }
 
   if (input.action === "start") {
-    return callRpc("start_game", { p_code: input.code });
+    const started = await callRpc("start_game", { p_code: input.code });
+    if (started.ok === true) scheduleVillainPolish(input.code);
+    return started;
   }
   const together =
     input.action === "open_buzz" ||
@@ -440,7 +471,9 @@ export async function hostAction(input: {
     });
   }
   if (input.action === "continue") {
-    return callRpc("continue_game", { p_code: input.code });
+    const continued = await callRpc("continue_game", { p_code: input.code });
+    if (continued.ok === true) scheduleVillainPolish(input.code);
+    return continued;
   }
   if (input.action === "clue") {
     return callRpc("host_sheet", { p_code: input.code });

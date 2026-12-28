@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   HEIST_LOCK_COUNT,
   HEIST_MAX_STRIKES,
@@ -126,6 +126,16 @@ const BANK: HeistQuestion[] = [
     category: "Еда",
   },
 ];
+
+// Тесты завязаны на фиксированное время старта, а часть вызовов берёт
+// текущее время по умолчанию — замораживаем часы.
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-28T10:00:00.000Z"));
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 function players(count: number) {
   return Array.from({ length: count }, (_, index) => ({

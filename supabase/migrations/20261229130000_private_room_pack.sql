@@ -317,7 +317,7 @@ begin
   from public.players
   where room_id = v_room.id and role = 'player';
 
-  if v_count < case when v_play_mode = 'together' then 1 else 2 end then
+  if v_count < (case when v_play_mode = 'together' then 1 else 2 end) then
     return jsonb_build_object(
       'ok', false,
       'error', case when v_play_mode = 'together' then 'need_player' else 'need_players' end

@@ -9,6 +9,7 @@ import { isCompanyId } from "@/lib/rooms/company";
 import { getServiceSupabase } from "@/lib/supabase/admin";
 import { hostLabelFromUser } from "@/lib/share/host-label";
 import { parsePlayMode } from "@/lib/game/together";
+import { attachPrivatePackToRoom } from "@/lib/private-packs/room";
 import type {
   CreateRoomResult,
   HostMode,
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
   let board: string[] | null = null;
   let catBag = true;
   let villain = false;
+  let privatePack: string | null = null;
   let utmRaw: unknown;
   try {
     const body = (await request.json()) as {
@@ -34,8 +36,14 @@ export async function POST(request: Request) {
       categories?: unknown;
       catBag?: unknown;
       villain?: unknown;
+      privatePack?: unknown;
       utm?: unknown;
     };
+    if (typeof body?.privatePack === "string" && body.privatePack.trim()) {
+      privatePack = body.privatePack.trim();
+    } else if (body?.privatePack !== undefined && body.privatePack !== null) {
+      return Response.json({ error: "bad_private_pack" }, { status: 400 });
+    }
     villain = body?.villain === true;
     utmRaw = body?.utm;
     device = isDeviceId(body?.deviceId) ? body.deviceId : null;
@@ -81,7 +89,7 @@ export async function POST(request: Request) {
         return Response.json({ error: access.error }, { status: 402 });
       }
     }
-    if (board) {
+    if (board && !privatePack) {
       const catalog = await loadThemeCatalog(supabase, company);
       const { problem } = inspectBoard(board, catalog);
       if (problem) {
@@ -176,7 +184,23 @@ export async function POST(request: Request) {
       if (companyError) console.error("room_company", companyError.code);
     }
 
-    if (board && result.room_id) {
+    if (privatePack && result.room_id) {
+      const attached = await attachPrivatePackToRoom(
+        supabase,
+        result.room_id,
+        privatePack,
+      );
+      if (!attached.ok) {
+        const { error: dropError } = await supabase
+          .from("rooms")
+          .delete()
+          .eq("id", result.room_id);
+        if (dropError) console.error("room_pack_rollback", dropError.code);
+        return Response.json({ error: attached.error }, { status: 400 });
+      }
+    }
+
+    if (board && result.room_id && !privatePack) {
       const { error: boardError } = await supabase
         .from("room_secrets")
         .update({ board_categories: board })
@@ -212,7 +236,8 @@ export async function POST(request: Request) {
       roomId: result.room_id,
       hostMode: result.host_mode,
       playMode,
-      ...(board ? { themes: board } : {}),
+      ...(board && !privatePack ? { themes: board } : {}),
+      ...(privatePack ? { privatePack: true } : {}),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

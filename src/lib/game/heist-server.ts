@@ -25,6 +25,7 @@ import {
   type HeistQuestion,
   type HeistState,
 } from "@/lib/game/heist";
+import { loadHeistBankForRoom } from "@/lib/private-packs/pick";
 import { getServiceSupabase } from "@/lib/supabase/admin";
 
 type Fail = { ok: false; error: string };
@@ -275,7 +276,11 @@ export async function beginHeist(
   }
   const players = await loadPlayers(loaded.supabase, loaded.room.id);
   if (players.length < HEIST_MIN_PLAYERS) return fail("need_players_heist");
-  const bank = await loadBank(loaded.supabase);
+  const bank = await loadHeistBankForRoom(
+    loaded.supabase,
+    loaded.room.id,
+    await loadBank(loaded.supabase),
+  );
   let picked;
   try {
     picked = pickHeistQuestions(bank, `${loaded.room.id}:${Date.now()}`);

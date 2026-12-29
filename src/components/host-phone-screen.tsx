@@ -40,6 +40,7 @@ import {
   isHeistMatch,
 } from "@/components/game/heist";
 import { parseHeistMode } from "@/lib/game/heist";
+import { PrivatePackLobby } from "@/components/private-pack-lobby";
 import { Logo } from "@/components/marks";
 import { Panel, Shell } from "@/components/shell";
 import { scoreboardPlayers } from "@/lib/game/scoreboard";
@@ -498,6 +499,11 @@ function HostRemote({
                   }),
                 }).then(() => requestMatchReload());
               }}
+            />
+            <PrivatePackLobby
+              code={code}
+              phoneToken={token}
+              disabled={pending}
             />
             <button
               type="button"

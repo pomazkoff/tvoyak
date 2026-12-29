@@ -39,6 +39,7 @@ import {
   type ScoreChange,
 } from "@/lib/game/cat-bag";
 import { emitCatBagAnnounce } from "@/lib/game/cat-bag-hooks";
+import { pickCatBagQuestion } from "@/lib/private-packs/pick";
 import { getServiceSupabase } from "@/lib/supabase/admin";
 
 type Db = ReturnType<typeof getServiceSupabase>;
@@ -186,29 +187,7 @@ async function pickBankQuestion(
   const taken = new Set(
     (used.data ?? []).map((row: { prompt: string }) => row.prompt),
   );
-  const { data } = await db
-    .from("question_bank")
-    .select("prompt, answer, variants, category, kind")
-    .eq("kind", "text")
-    .limit(80);
-  const pool = (data ?? []).filter(
-    (row: { prompt: string }) => !taken.has(row.prompt),
-  );
-  const row = pool[Math.floor(rand() * pool.length)] as
-    | {
-        prompt: string;
-        answer: string;
-        variants: string[] | null;
-        category: string;
-      }
-    | undefined;
-  if (!row) return null;
-  return {
-    prompt: row.prompt,
-    answer: row.answer,
-    variants: Array.isArray(row.variants) ? row.variants : [],
-    category: row.category,
-  };
+  return pickCatBagQuestion(db, roomId, taken, rand);
 }
 
 function basePublic(
@@ -242,7 +221,12 @@ async function ensureProgress(db: Db, roomId: string) {
     .select("questions_since, gap, last_kind")
     .eq("room_id", roomId)
     .maybeSingle();
-  if (data) return data as { questions_since: number; gap: number; last_kind: string | null };
+  if (data)
+    return data as {
+      questions_since: number;
+      gap: number;
+      last_kind: string | null;
+    };
   const gap = nextGap(rand);
   await db.from("cat_bag_progress").insert({
     room_id: roomId,
@@ -303,10 +287,7 @@ async function startRun(
   const runId = String(inserted.data.id);
   const state = basePublic(runId, kind, "announce");
   await writeSecret(db, runId, {});
-  await db
-    .from("cat_bag_runs")
-    .update({ public_state: state })
-    .eq("id", runId);
+  await db.from("cat_bag_runs").update({ public_state: state }).eq("id", runId);
   const played = await playedQuestions(db, room.id);
   await db.from("cat_bag_progress").upsert({
     room_id: room.id,
@@ -371,7 +352,8 @@ export async function maybeStartCatBag(input: {
   }
 
   if (!input.host) {
-    if (!input.playerToken) return { started: false, error: "player_not_found" };
+    if (!input.playerToken)
+      return { started: false, error: "player_not_found" };
     const { data: secret } = await db
       .from("player_secrets")
       .select("player_id")
@@ -402,15 +384,13 @@ async function currentRun(db: Db, roomId: string) {
     .select("id, kind, step, public_state, question_id")
     .eq("room_id", roomId)
     .maybeSingle();
-  return data as
-    | {
-        id: string;
-        kind: string;
-        step: string;
-        public_state: CatBagPublic;
-        question_id: string | null;
-      }
-    | null;
+  return data as {
+    id: string;
+    kind: string;
+    step: string;
+    public_state: CatBagPublic;
+    question_id: string | null;
+  } | null;
 }
 
 async function finishRun(
@@ -472,7 +452,10 @@ async function beginPlay(
   players: CatBagPlayer[],
 ): Promise<void> {
   const kind = run.kind as CatBagKind;
-  const state = { ...basePublic(run.id, kind, "announce"), ...run.public_state };
+  const state = {
+    ...basePublic(run.id, kind, "announce"),
+    ...run.public_state,
+  };
   const secret: SecretPayload = {};
 
   if (kind === "lottery") {
@@ -594,10 +577,7 @@ async function beginPlay(
   );
 }
 
-async function judge(
-  text: string,
-  secret: SecretPayload,
-): Promise<boolean> {
+async function judge(text: string, secret: SecretPayload): Promise<boolean> {
   const verdict = await judgeText(
     text,
     secret.answer ?? secret.word ?? "",
@@ -637,10 +617,17 @@ async function resolveDuel(
     winnerId: winner,
     bets: secret.bets ?? {},
   });
-  await finishRun(db, room, runId, null, {
-    ...state,
-    note: winner ? "Дуэль закрыта." : "Никто не ответил верно.",
-  }, deltas);
+  await finishRun(
+    db,
+    room,
+    runId,
+    null,
+    {
+      ...state,
+      note: winner ? "Дуэль закрыта." : "Никто не ответил верно.",
+    },
+    deltas,
+  );
 }
 
 export async function tickCatBag(code: string): Promise<{ ok: boolean }> {
@@ -693,10 +680,17 @@ export async function tickCatBag(code: string): Promise<{ ok: boolean }> {
     }));
     const winner = auctionWinner(bids);
     if (!winner) {
-      await finishRun(db, room, run.id, null, {
-        ...state,
-        note: "Никто не рискнул.",
-      }, {});
+      await finishRun(
+        db,
+        room,
+        run.id,
+        null,
+        {
+          ...state,
+          note: "Никто не рискнул.",
+        },
+        {},
+      );
       return { ok: true };
     }
     await savePublic(
@@ -717,8 +711,10 @@ export async function tickCatBag(code: string): Promise<{ ok: boolean }> {
   }
   if (state.step === "answer" && run.kind === "auction") {
     const winnerId = state.thief_id;
-    const bid = winnerId ? secret.bids?.[winnerId]?.amount ?? 0 : 0;
-    const correct = winnerId ? secret.answers?.[winnerId]?.correct === true : false;
+    const bid = winnerId ? (secret.bids?.[winnerId]?.amount ?? 0) : 0;
+    const correct = winnerId
+      ? secret.answers?.[winnerId]?.correct === true
+      : false;
     await finishRun(
       db,
       room,
@@ -753,10 +749,17 @@ export async function tickCatBag(code: string): Promise<{ ok: boolean }> {
       .sort((a, b) => a[1].at - b[1].at);
     const thief = hits[0]?.[0] ?? null;
     if (!thief) {
-      await finishRun(db, room, run.id, null, {
-        ...state,
-        note: "Никто не успел.",
-      }, {});
+      await finishRun(
+        db,
+        room,
+        run.id,
+        null,
+        {
+          ...state,
+          note: "Никто не успел.",
+        },
+        {},
+      );
       return { ok: true };
     }
     await savePublic(
@@ -774,10 +777,17 @@ export async function tickCatBag(code: string): Promise<{ ok: boolean }> {
     return { ok: true };
   }
   if (state.step === "steal") {
-    await finishRun(db, room, run.id, null, {
-      ...state,
-      note: "Карманник не успел выбрать.",
-    }, {});
+    await finishRun(
+      db,
+      room,
+      run.id,
+      null,
+      {
+        ...state,
+        note: "Карманник не успел выбрать.",
+      },
+      {},
+    );
     return { ok: true };
   }
   if (state.step === "draw") {
@@ -867,7 +877,8 @@ export async function actCatBag(input: {
   const room = await loadRoom(db, input.code);
   if (!room) return { ok: false, error: "room_not_found" };
   const game = await loadGame(db, room.id);
-  if (!game || game.phase !== "cat_bag") return { ok: false, error: "bad_phase" };
+  if (!game || game.phase !== "cat_bag")
+    return { ok: false, error: "bad_phase" };
   const player = await playerByToken(db, room.id, input.token);
   if (!player) return { ok: false, error: "player_not_found" };
   const run = await currentRun(db, room.id);
@@ -885,19 +896,30 @@ export async function actCatBag(input: {
     }
     secret.bets = { ...(secret.bets ?? {}), [player.id]: input.targetId };
     await writeSecret(db, run.id, secret);
-    await savePublic(db, run.id, room.id, {
-      ...state,
-      acted: Array.from(new Set([...state.acted, player.id])),
-    }, game.deadline);
+    await savePublic(
+      db,
+      run.id,
+      room.id,
+      {
+        ...state,
+        acted: Array.from(new Set([...state.acted, player.id])),
+      },
+      game.deadline,
+    );
     return { ok: true };
   }
 
   if (input.action === "bid" && state.step === "bid") {
     const amount = Math.floor(Number(input.amount));
-    if (!Number.isFinite(amount) || amount < 0 || amount > Math.max(0, player.score)) {
+    if (
+      !Number.isFinite(amount) ||
+      amount < 0 ||
+      amount > Math.max(0, player.score)
+    ) {
       return { ok: false, error: "bad_wager" };
     }
-    if (secret.bids?.[player.id]) return { ok: false, error: "already_answered" };
+    if (secret.bids?.[player.id])
+      return { ok: false, error: "already_answered" };
     secret.bids = {
       ...(secret.bids ?? {}),
       [player.id]: { amount, at: now },
@@ -924,23 +946,32 @@ export async function actCatBag(input: {
     if (run.kind === "auction" && player.id !== state.thief_id) {
       return { ok: false, error: "not_your_turn" };
     }
-    if (secret.answers?.[player.id]) return { ok: false, error: "already_answered" };
+    if (secret.answers?.[player.id])
+      return { ok: false, error: "already_answered" };
     const correct = await judge(text, secret);
     secret.answers = {
       ...(secret.answers ?? {}),
       [player.id]: { text, correct, at: now },
     };
     await writeSecret(db, run.id, secret);
-    await savePublic(db, run.id, room.id, {
-      ...state,
-      acted: Array.from(new Set([...state.acted, player.id])),
-    }, game.deadline);
+    await savePublic(
+      db,
+      run.id,
+      room.id,
+      {
+        ...state,
+        acted: Array.from(new Set([...state.acted, player.id])),
+      },
+      game.deadline,
+    );
 
     if (run.kind === "duel") {
       const leftDone = state.left_id ? secret.answers[state.left_id] : true;
       const rightDone = state.right_id ? secret.answers[state.right_id] : true;
       if (leftDone && rightDone) {
-        await bump(db, room.id, { deadline: new Date(now - 1000).toISOString() });
+        await bump(db, room.id, {
+          deadline: new Date(now - 1000).toISOString(),
+        });
         await tickCatBag(input.code);
       }
     }
@@ -956,21 +987,32 @@ export async function actCatBag(input: {
   }
 
   if (input.action === "pass" && state.step === "pass") {
-    if (player.id !== state.holder_id) return { ok: false, error: "not_your_turn" };
-    if (!input.targetId || !canPassBomb(player.id, state.from_id, input.targetId)) {
+    if (player.id !== state.holder_id)
+      return { ok: false, error: "not_your_turn" };
+    if (
+      !input.targetId ||
+      !canPassBomb(player.id, state.from_id, input.targetId)
+    ) {
       return { ok: false, error: "cat_needs_other" };
     }
-    await savePublic(db, run.id, room.id, {
-      ...state,
-      holder_id: input.targetId,
-      from_id: player.id,
-      acted: [],
-    }, game.deadline);
+    await savePublic(
+      db,
+      run.id,
+      room.id,
+      {
+        ...state,
+        holder_id: input.targetId,
+        from_id: player.id,
+        acted: [],
+      },
+      game.deadline,
+    );
     return { ok: true };
   }
 
   if (input.action === "steal" && state.step === "steal") {
-    if (player.id !== state.thief_id) return { ok: false, error: "not_your_turn" };
+    if (player.id !== state.thief_id)
+      return { ok: false, error: "not_your_turn" };
     if (!input.targetId || input.targetId === player.id) {
       return { ok: false, error: "cat_needs_other" };
     }
@@ -993,7 +1035,8 @@ export async function actCatBag(input: {
   }
 
   if (input.action === "stroke" && state.step === "draw") {
-    if (player.id !== state.artist_id) return { ok: false, error: "not_your_turn" };
+    if (player.id !== state.artist_id)
+      return { ok: false, error: "not_your_turn" };
     const points = (input.points ?? [])
       .filter(
         (point) =>
@@ -1026,7 +1069,8 @@ export async function actCatBag(input: {
   }
 
   if (input.action === "guess" && state.step === "draw") {
-    if (player.id === state.artist_id) return { ok: false, error: "not_your_turn" };
+    if (player.id === state.artist_id)
+      return { ok: false, error: "not_your_turn" };
     const text = (input.text ?? "").trim();
     if (!text) return { ok: false, error: "empty_answer" };
     const correct = await judge(text, { ...secret, answer: secret.word });
@@ -1036,10 +1080,16 @@ export async function actCatBag(input: {
     };
     await writeSecret(db, run.id, secret);
     if (correct) {
-      await savePublic(db, run.id, room.id, {
-        ...state,
-        acted: Array.from(new Set([...state.acted, player.id])),
-      }, game.deadline);
+      await savePublic(
+        db,
+        run.id,
+        room.id,
+        {
+          ...state,
+          acted: Array.from(new Set([...state.acted, player.id])),
+        },
+        game.deadline,
+      );
     }
     return { ok: true };
   }

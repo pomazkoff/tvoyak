@@ -33,6 +33,7 @@ import { TvPairCard } from "@/components/game/tv-pair-card";
 import { MediaPlayer, MediaWaiting } from "@/components/game/media-player";
 import { PictureTask } from "@/components/game/picture-task";
 import { MusicToggle } from "@/components/game/music-toggle";
+import { PrivatePackLobby } from "@/components/private-pack-lobby";
 import {
   TeamPlaque,
   TogetherAnswer,
@@ -605,6 +606,7 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
           }}
           villain={match.room.villain === true}
           onVillain={(on) => void run("villain", { correct: on })}
+          hostSecret={readHostSecret(normalized)}
         />
       </>
     );
@@ -719,6 +721,7 @@ function Lobby({
   onHeistMode,
   villain,
   onVillain,
+  hostSecret,
 }: {
   code: string;
   players: PlayerRow[];
@@ -739,6 +742,7 @@ function Lobby({
   onHeistMode: (mode: HeistMode) => void;
   villain: boolean;
   onVillain: (on: boolean) => void;
+  hostSecret: string | null;
 }) {
   const seated = scoreboardPlayers(players);
   const need = minPlayers(playMode);
@@ -923,6 +927,13 @@ function Lobby({
               </span>
             </span>
           </label>
+        ) : null}
+        {ownsRoom ? (
+          <PrivatePackLobby
+            code={code}
+            hostSecret={hostSecret}
+            disabled={pending}
+          />
         ) : null}
         {pickedThemes ? (
           <details className="lobby-themes">

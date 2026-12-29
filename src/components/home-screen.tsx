@@ -3,7 +3,12 @@
 import { YM_EVENTS, track, utmForApi } from "@/lib/analytics";
 import { vkGoal } from "@/lib/analytics/vk-pixel";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { useBackgroundMusic } from "@/components/game/background-music";
 import { armSpeechUnlock } from "@/components/game/speech";
 import { MusicToggle } from "@/components/game/music-toggle";
@@ -27,6 +32,20 @@ import { clearPickedThemes, savePickedThemes } from "@/lib/rooms/picked-themes";
 import { saveHostSecret } from "@/lib/rooms/storage";
 import type { HostMode, PlayMode } from "@/lib/supabase/types";
 
+function subscribeNoop() {
+  return () => undefined;
+}
+
+function packFromSearch() {
+  try {
+    return (
+      new URLSearchParams(window.location.search).get("pack")?.trim() ?? ""
+    );
+  } catch {
+    return "";
+  }
+}
+
 export function HomeScreen() {
   const router = useRouter();
   const [hostMode, setHostMode] = useState<HostMode>("human");
@@ -37,6 +56,9 @@ export function HomeScreen() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const urlPack = useSyncExternalStore(subscribeNoop, packFromSearch, () => "");
+  const [packDraft, setPackDraft] = useState<string | null>(null);
+  const privatePack = packDraft ?? urlPack;
   const normalizedCode = normalizeRoomCode(code);
   // Тихий фон и на главной: браузер включит его с первого клика или
   // клавиши, а после «Создать комнату» музыка продолжится на экране ведущего.
@@ -69,7 +91,11 @@ export function HomeScreen() {
           villain,
           companyId: companyId(safeStorage()) ?? undefined,
           utm: utmForApi(),
-          ...(categories ? { categories } : {}),
+          ...(privatePack.trim()
+            ? { privatePack: privatePack.trim() }
+            : categories
+              ? { categories }
+              : {}),
         }),
       });
       const payload = (await response.json()) as {
@@ -234,6 +260,28 @@ export function HomeScreen() {
                 {error}
               </p>
             ) : null}
+            <details className="mt-4" open={Boolean(privatePack.trim())}>
+              <summary className="cursor-pointer text-sm font-semibold">
+                Приватный пак
+              </summary>
+              <label
+                className="mt-2 block text-sm text-muted"
+                htmlFor="private-pack"
+              >
+                Код пака. Поле соберётся только из его вопросов, в общий банк
+                они не попадут.
+              </label>
+              <input
+                id="private-pack"
+                className="mt-2 w-full"
+                value={privatePack}
+                onChange={(event) => setPackDraft(event.target.value)}
+                placeholder="party-3012"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </details>
             <button
               type="button"
               onClick={() => void createRoom()}
@@ -245,7 +293,7 @@ export function HomeScreen() {
             <button
               type="button"
               className="theme-open"
-              disabled={pending}
+              disabled={pending || Boolean(privatePack.trim())}
               onClick={() => {
                 setError(null);
                 setPicking(true);

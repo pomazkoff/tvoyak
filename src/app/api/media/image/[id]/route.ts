@@ -4,6 +4,11 @@ import {
   isQuestionId,
   isSelfHostedImage,
 } from "@/lib/media/image-proxy";
+import {
+  mimeFromPath,
+  privatePackStoragePath,
+} from "@/lib/private-packs/images";
+import { PRIVATE_PACK_BUCKET } from "@/lib/private-packs/types";
 import { buildPictureSvg } from "@/lib/pictures/svg";
 import { GENERATED_FORMATS, isPictureFormat } from "@/lib/pictures/types";
 
@@ -56,6 +61,34 @@ export async function GET(
         "X-Content-Type-Options": "nosniff",
       },
     });
+  }
+  const privatePath = privatePackStoragePath(source);
+  if (privatePath) {
+    try {
+      const supabase = getServiceSupabase();
+      const signed = await supabase.storage
+        .from(PRIVATE_PACK_BUCKET)
+        .createSignedUrl(privatePath, 30);
+      const href = signed.data?.signedUrl;
+      if (!href) return notFound();
+      const upstream = await fetch(href, { redirect: "follow" }).catch(
+        () => null,
+      );
+      if (!upstream?.ok || !upstream.body) return notFound();
+      const type =
+        upstream.headers.get("content-type") ?? mimeFromPath(privatePath);
+      if (!type.startsWith("image/")) return notFound();
+      return new Response(upstream.body, {
+        headers: {
+          "Content-Type": type,
+          "Cache-Control": "private, max-age=60",
+          "Content-Disposition": 'inline; filename="question.jpg"',
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    } catch {
+      return notFound();
+    }
   }
   // Свои рисунки отдаёт CDN; случайное имя файла ответа не выдаёт.
   if (isSelfHostedImage(source)) {

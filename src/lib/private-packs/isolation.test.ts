@@ -54,6 +54,10 @@ describe("изоляция приватного пака", () => {
   it("сюрприз и ограбление сначала смотрят пак комнаты", () => {
     expect(catBag).toContain("pickCatBagQuestion");
     expect(heist).toContain("loadHeistBankForRoom");
+    expect(readFileSync("src/lib/private-packs/pick.ts", "utf8")).toContain(
+      "pickHeistPackQuestions",
+    );
+    expect(migration).toContain("else 'Финал'");
   });
 
   it("создание комнаты принимает код пака и не светит его в sitemap", () => {

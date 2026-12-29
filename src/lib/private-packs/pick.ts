@@ -2,7 +2,16 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isHeistQuestion, type HeistQuestion } from "@/lib/game/heist";
-import { pickPrivateThenBank } from "@/lib/private-packs/board";
+import {
+  SPARE_CAT_CATEGORY,
+  SPARE_HEIST_CATEGORY,
+  boardCategorySet,
+  boardPromptSet,
+  offBoardPackItems,
+  onBoardPackItems,
+  pickHeistPackQuestions,
+  publicPackCategory,
+} from "@/lib/private-packs/board";
 import {
   loadPrivatePackItems,
   roomPrivatePackId,
@@ -22,9 +31,22 @@ export function unusedPrivateQuestions(
   items: PrivatePackItemRow[],
   takenPrompts: ReadonlySet<string>,
 ): PrivatePackItemRow[] {
-  return items.filter(
-    (item) => item.kind !== "image" && !takenPrompts.has(item.prompt),
+  return offBoardPackItems(
+    items.filter((item) => item.kind !== "image"),
+    takenPrompts,
   );
+}
+
+async function loadBoardQuestions(
+  supabase: SupabaseClient,
+  roomId: string,
+): Promise<Array<{ prompt: string; category: string }>> {
+  const { data } = await supabase
+    .from("questions")
+    .select("prompt, category, round")
+    .eq("room_id", roomId)
+    .in("round", [1, 2]);
+  return (data ?? []) as Array<{ prompt: string; category: string }>;
 }
 
 export async function pickCatBagQuestion(
@@ -38,9 +60,13 @@ export async function pickCatBagQuestion(
   variants: string[];
   category: string;
 } | null> {
+  const board = await loadBoardQuestions(supabase, roomId);
+  const boardPrompts = boardPromptSet(board);
+  const boardCategories = boardCategorySet(board);
+  const taken = new Set([...takenPrompts, ...boardPrompts]);
   const privateItems = unusedPrivateQuestions(
     await loadRoomPrivateItems(supabase, roomId),
-    takenPrompts,
+    taken,
   );
   if (privateItems.length) {
     const row = privateItems[Math.floor(random() * privateItems.length)];
@@ -49,7 +75,11 @@ export async function pickCatBagQuestion(
       prompt: row.prompt,
       answer: row.answer,
       variants: Array.isArray(row.variants) ? row.variants : [],
-      category: row.category,
+      category: publicPackCategory(
+        row.category,
+        boardCategories,
+        SPARE_CAT_CATEGORY,
+      ),
     };
   }
 
@@ -99,6 +129,9 @@ export async function loadHeistBankForRoom(
 ): Promise<HeistQuestion[]> {
   const items = await loadRoomPrivateItems(supabase, roomId);
   if (!items.length) return publicBank;
+  const board = await loadBoardQuestions(supabase, roomId);
+  const boardPrompts = boardPromptSet(board);
+  const boardCategories = boardCategorySet(board);
   const privateRows = items.flatMap((item) => {
     const row = {
       prompt: item.prompt,
@@ -115,9 +148,17 @@ export async function loadHeistBankForRoom(
         id: item.id,
         prompt: item.prompt,
         answer: item.answer,
-        category: item.category,
+        category: publicPackCategory(
+          item.category,
+          boardCategories,
+          SPARE_HEIST_CATEGORY,
+        ),
       }),
     ];
   });
-  return pickPrivateThenBank(privateRows, publicBank, 18);
+  return pickHeistPackQuestions(
+    offBoardPackItems(privateRows, boardPrompts),
+    onBoardPackItems(privateRows, boardPrompts),
+    publicBank,
+  );
 }

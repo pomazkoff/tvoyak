@@ -547,7 +547,16 @@ begin
   end if;
 
   update public.questions
-  set category = v_pick.category,
+  set category = case
+        when exists (
+          select 1
+          from public.questions q
+          where q.room_id = p_room_id
+            and q.round in (1, 2)
+            and q.category = v_pick.category
+        ) then v_pick.category
+        else 'Финал'
+      end,
       prompt = v_pick.prompt,
       kind = 'text',
       image_url = null,

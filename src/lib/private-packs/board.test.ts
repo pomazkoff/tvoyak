@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   dealPrivateBoard,
+  offBoardPackItems,
+  pickHeistPackQuestions,
   pickPrivateThenBank,
   planPrivateBoard,
+  publicPackCategory,
+  SPARE_CAT_CATEGORY,
+  SPARE_FINAL_CATEGORY,
+  SPARE_HEIST_CATEGORY,
 } from "@/lib/private-packs/board";
 import type { PrivatePackItemRow } from "@/lib/private-packs/types";
 
@@ -76,6 +82,86 @@ describe("поле из приватного пака", () => {
       "п1",
       "б1",
       "б2",
+    ]);
+  });
+
+  it("при 18 темах по 5 вопросов доска — первые 12 тем и 60 клеток", () => {
+    const pack = items(
+      Object.fromEntries(
+        Array.from({ length: 18 }, (_, index) => [`Тема ${index + 1}`, 5]),
+      ),
+    );
+    const plan = planPrivateBoard(pack);
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(plan.categories).toEqual(
+      Array.from({ length: 12 }, (_, index) => `Тема ${index + 1}`),
+    );
+    expect(plan.categories).not.toContain("Тема 13");
+    expect(plan.categories).not.toContain("Тема 18");
+
+    const dealt = dealPrivateBoard(pack);
+    expect(dealt.ok).toBe(true);
+    if (!dealt.ok) return;
+    expect(dealt.questions).toHaveLength(60);
+    expect(new Set(dealt.questions.map((row) => row.category))).toEqual(
+      new Set(plan.categories),
+    );
+
+    const boardPrompts = new Set(dealt.questions.map((row) => row.prompt));
+    const spare = offBoardPackItems(pack, boardPrompts);
+    expect(spare).toHaveLength(30);
+    expect(new Set(spare.map((row) => row.category))).toEqual(
+      new Set([
+        "Тема 13",
+        "Тема 14",
+        "Тема 15",
+        "Тема 16",
+        "Тема 17",
+        "Тема 18",
+      ]),
+    );
+    expect(spare.every((row) => !boardPrompts.has(row.prompt))).toBe(true);
+    expect(
+      publicPackCategory(
+        "Тема 13",
+        new Set(plan.categories),
+        SPARE_CAT_CATEGORY,
+      ),
+    ).toBe(SPARE_CAT_CATEGORY);
+    expect(
+      publicPackCategory(
+        "Тема 13",
+        new Set(plan.categories),
+        SPARE_FINAL_CATEGORY,
+      ),
+    ).toBe(SPARE_FINAL_CATEGORY);
+    expect(
+      publicPackCategory(
+        "Тема 1",
+        new Set(plan.categories),
+        SPARE_HEIST_CATEGORY,
+      ),
+    ).toBe("Тема 1");
+  });
+
+  it("ограбление сначала берёт вопросы пака не с доски", () => {
+    const offBoard = Array.from({ length: 18 }, (_, index) => `запас ${index}`);
+    const onBoard = ["доска 1", "доска 2"];
+    const bank = ["банк 1"];
+    expect(pickHeistPackQuestions(offBoard, onBoard, bank)).toEqual(offBoard);
+
+    const shortSpare = offBoard.slice(0, 10);
+    const boardFill = Array.from({ length: 8 }, (_, index) => `доска ${index}`);
+    expect(pickHeistPackQuestions(shortSpare, boardFill, bank)).toEqual([
+      ...shortSpare,
+      ...boardFill,
+    ]);
+
+    expect(pickHeistPackQuestions(["запас"], ["доска"], bank, 18)).toEqual([
+      "запас",
+      "доска",
+      "банк 1",
     ]);
   });
 });

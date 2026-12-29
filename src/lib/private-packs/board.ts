@@ -127,3 +127,60 @@ export function pickPrivateThenBank<T>(
   if (privateRows.length >= need) return privateRows;
   return [...privateRows, ...bankRows];
 }
+
+export const HEIST_PACK_NEED = 18;
+export const SPARE_CAT_CATEGORY = "Сюрприз";
+export const SPARE_FINAL_CATEGORY = "Финал";
+export const SPARE_HEIST_CATEGORY = "Общее";
+
+export function boardPromptSet(
+  questions: Array<{ prompt: string }>,
+): Set<string> {
+  return new Set(questions.map((row) => row.prompt));
+}
+
+export function boardCategorySet(
+  questions: Array<{ category: string }>,
+): Set<string> {
+  return new Set(questions.map((row) => row.category));
+}
+
+/** Вопросы пака, которых нет на доске этой комнаты. */
+export function offBoardPackItems<T extends { prompt: string }>(
+  items: T[],
+  boardPrompts: ReadonlySet<string>,
+): T[] {
+  return items.filter((item) => !boardPrompts.has(item.prompt));
+}
+
+export function onBoardPackItems<T extends { prompt: string }>(
+  items: T[],
+  boardPrompts: ReadonlySet<string>,
+): T[] {
+  return items.filter((item) => boardPrompts.has(item.prompt));
+}
+
+/**
+ * Ограбление: сначала текстовые вопросы пака не с доски.
+ * Если их меньше 18 — добор с доски, затем нейтральные из общего банка.
+ */
+export function pickHeistPackQuestions<T>(
+  offBoard: T[],
+  onBoard: T[],
+  publicBank: T[],
+  need = HEIST_PACK_NEED,
+): T[] {
+  if (offBoard.length >= need) return offBoard;
+  const fromPack = [...offBoard, ...onBoard];
+  if (fromPack.length >= need) return fromPack;
+  return [...fromPack, ...publicBank];
+}
+
+/** Название запасной темы не светим: на поле его нет. */
+export function publicPackCategory(
+  category: string,
+  boardCategories: ReadonlySet<string>,
+  spareLabel: string,
+): string {
+  return boardCategories.has(category) ? category : spareLabel;
+}

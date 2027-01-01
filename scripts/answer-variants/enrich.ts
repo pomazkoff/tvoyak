@@ -75,7 +75,7 @@ async function ask(rows: BankRow[]): Promise<Map<number, string[]>> {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            model: process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash",
+            model: process.env.OPENROUTER_MODEL || "google/gemini-3.6-flash",
             temperature: 0.2,
             response_format: { type: "json_object" },
             messages: [

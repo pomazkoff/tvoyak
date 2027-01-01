@@ -2,9 +2,8 @@
  * Как браузер ходит в Supabase.
  *
  * У части провайдеров `*.supabase.co` недоступен, а сам сайт открывается.
- * Тогда REST/RPC/auth идут через тот же домен: `/sb/*` переписывается
- * Vercel-ом на Supabase (см. next.config.ts). Realtime через прокси не
- * пройдёт (вебсокет), поэтому в режиме прокси экраны опрашивают базу.
+ * Тогда REST/RPC/auth и realtime идут через тот же домен: `/sb/*`
+ * (nginx на VPS и запасной rewrite). Вебсокет — `/sb/realtime/v1`.
  *
  * - `direct` — как раньше, прямо в Supabase (по умолчанию);
  * - `proxy` — через `${origin}/sb`.
@@ -90,12 +89,16 @@ export async function probeDirect(
   }
 }
 
-/** Опрос партии, когда realtime работает (страховка, как раньше). */
-export const LIVE_POLL_MS = 3000;
-/** Без realtime (прокси или сокет не поднялся) опрашиваем чаще… */
-export const FALLBACK_POLL_MS = 1000;
+/** Опрос партии, когда realtime работает: только страховка. */
+export const LIVE_POLL_MS = 8000;
+/** Сокет ещё не поднялся или оборвался — догоняем чаще. */
+export const FALLBACK_POLL_MS = 1500;
 /** …а в фоновой вкладке реже. */
 export const FALLBACK_HIDDEN_POLL_MS = 5000;
+/** Склейка пачки realtime-событий. */
+export const MATCH_DEBOUNCE_MS = 80;
+/** Повтор после сорванного снимка, пока экран уже показывает партию. */
+export const MATCH_RETRY_MS = 400;
 
 /** Пауза до следующего опроса партии. */
 export function matchPollDelay(live: boolean, hidden: boolean): number {

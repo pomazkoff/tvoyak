@@ -1,0 +1,21 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const source = readFileSync("src/components/game/use-match.ts", "utf8");
+
+describe("синхронизация партии", () => {
+  it("подписывается и в proxy-режиме", () => {
+    expect(source).toContain("subscribe(snapshot.room)");
+    expect(source).not.toContain("if (!isProxyMode()) subscribe");
+  });
+
+  it("не читает rooms.host_label", () => {
+    expect(source).not.toContain("host_label");
+  });
+
+  it("берёт снимок одним RPC и склеивает события", () => {
+    expect(source).toContain('rpc("match_snapshot"');
+    expect(source).toContain("createDebounced");
+    expect(source).toContain("matchTablesForRoom");
+  });
+});

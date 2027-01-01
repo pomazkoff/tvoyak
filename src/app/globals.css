@@ -3507,8 +3507,40 @@ button.media-audio {
 }
 
 /* /tv — набор кода пультом. */
+.sync-banner {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  margin: 0;
+  padding: 0.35rem 0.75rem;
+  background: #fff3b0;
+  color: #141414;
+  text-align: center;
+  font-size: 0.95rem;
+}
+
+.tv-fallback {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: center;
+  color: #55534e;
+  font-size: clamp(16px, 2vw, 22px);
+}
+
+.tv-fallback-input {
+  width: min(100%, 280px);
+  min-height: 52px;
+  border: 3px solid #141414;
+  border-radius: 10px;
+  background: #f7f6f2;
+  text-align: center;
+  font-size: 28px;
+  letter-spacing: 0.2em;
+}
+
 .tv-page {
   display: grid;
+  min-height: 100vh;
   min-height: 100dvh;
   align-content: center;
   justify-items: center;

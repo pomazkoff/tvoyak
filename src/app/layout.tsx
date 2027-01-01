@@ -7,6 +7,7 @@ import {
   Oswald,
   Sofia_Sans_Extra_Condensed,
 } from "next/font/google";
+import { LegacyPolyfills } from "@/components/legacy-polyfills";
 import { BugReport } from "@/components/feedback/bug-report";
 import { VkPixel } from "@/components/analytics/vk-pixel";
 import { YandexMetrika } from "@/components/analytics/yandex-metrika";
@@ -107,6 +108,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             __html: seasonalBootScript(process.env.NEXT_PUBLIC_SEASONAL_THEME),
           }}
         />
+        <LegacyPolyfills />
         <RoughDefs />
         {children}
         <Garland />

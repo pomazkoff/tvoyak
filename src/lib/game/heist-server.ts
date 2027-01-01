@@ -124,6 +124,11 @@ async function bumpGame(
   roomId: string,
   patch: Record<string, unknown>,
 ) {
+  const rpc = await supabase.rpc("bump_game_state", {
+    p_room_id: roomId,
+    p_patch: patch,
+  });
+  if (!rpc.error && typeof rpc.data === "number") return rpc.data;
   const game = await loadGame(supabase, roomId);
   const version = (game?.version ?? 1) + 1;
   const { error } = await supabase

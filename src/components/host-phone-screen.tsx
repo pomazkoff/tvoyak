@@ -31,6 +31,7 @@ import {
   useMatch,
   useNow,
 } from "@/components/game/use-match";
+import { SyncBanner } from "@/components/game/sync-banner";
 import { FinaleLoop } from "@/components/game/finale-loop";
 import { InviteShare, useClientOrigin } from "@/components/game/invite-share";
 import { TogetherFinale } from "@/components/game/together";
@@ -405,6 +406,7 @@ function HostRemote({
 
   return (
     <div className="phone host-remote">
+      <SyncBanner on={match.reconnecting} />
       <header className="phone-bar">
         <Logo compact />
         <p className="hand phone-who">ведущий</p>

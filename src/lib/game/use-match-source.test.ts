@@ -32,4 +32,11 @@ describe("синхронизация партии", () => {
     expect(source).toContain("REFRESH_WATCHDOG_MS");
     expect(source).toContain("previewReconnecting(prev.reconnecting)");
   });
+
+  it("обрывает прошлый refresh и переподписывает канал с backoff", () => {
+    expect(source).toContain("beginRefreshAbort");
+    expect(source).toContain("setMatchReadAbort");
+    expect(source).toContain("refreshRetryDelay");
+    expect(source).toContain("scheduleChannelRetry");
+  });
 });

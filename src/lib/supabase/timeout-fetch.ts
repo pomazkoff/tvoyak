@@ -35,7 +35,7 @@ export function timeoutForRequest(
 export function withTimeoutSignal(
   init: RequestInit | undefined,
   timeoutMs: number,
-): { init: RequestInit; clear: () => void } {
+): { init: RequestInit; clear: () => void; signal: AbortSignal } {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const upstream = init?.signal;
@@ -48,8 +48,28 @@ export function withTimeoutSignal(
   }
   return {
     init: { ...init, signal: controller.signal },
+    signal: controller.signal,
     clear: () => clearTimeout(timer),
   };
+}
+
+function abortError(): DOMException {
+  return new DOMException("aborted", "AbortError");
+}
+
+async function readBody(
+  response: Response,
+  signal: AbortSignal,
+): Promise<ArrayBuffer> {
+  if (signal.aborted) throw abortError();
+  const body = response.arrayBuffer();
+  return await new Promise<ArrayBuffer>((resolve, reject) => {
+    const onAbort = () => reject(abortError());
+    signal.addEventListener("abort", onAbort, { once: true });
+    body.then(resolve, reject).finally(() => {
+      signal.removeEventListener("abort", onAbort);
+    });
+  });
 }
 
 export async function fetchWithTimeout(
@@ -60,7 +80,14 @@ export async function fetchWithTimeout(
 ): Promise<Response> {
   const timed = withTimeoutSignal(init, timeoutMs);
   try {
-    return await fetchImpl(input, timed.init);
+    const response = await fetchImpl(input, timed.init);
+    // Таймер живёт до конца тела: иначе заголовки пришли, а body висит вечно.
+    const body = await readBody(response, timed.signal);
+    return new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
   } finally {
     timed.clear();
   }

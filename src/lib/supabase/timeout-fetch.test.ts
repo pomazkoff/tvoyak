@@ -29,4 +29,26 @@ describe("тайм-аут запросов", () => {
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(Date.now() - started).toBeLessThan(500);
   });
+
+  it("обрывает зависшее тело ответа", async () => {
+    const started = Date.now();
+    const stalled = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("{"));
+      },
+    });
+    await expect(
+      fetchWithTimeout(
+        async () =>
+          new Response(stalled, {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        "https://example.test",
+        undefined,
+        40,
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(Date.now() - started).toBeLessThan(500);
+  });
 });

@@ -92,7 +92,7 @@ export async function probeDirect(
 /** Опрос партии, когда realtime работает: только страховка. */
 export const LIVE_POLL_MS = 8000;
 /** Сокет ещё не поднялся или оборвался — догоняем чаще. */
-export const FALLBACK_POLL_MS = 1500;
+export const FALLBACK_POLL_MS = 2000;
 /** …а в фоновой вкладке реже. */
 export const FALLBACK_HIDDEN_POLL_MS = 5000;
 /** Склейка пачки realtime-событий. */

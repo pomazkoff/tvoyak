@@ -32,6 +32,21 @@ export function previewReconnecting(previous: boolean): boolean {
   return previous;
 }
 
+export const MATCH_RETRY_BASE_MS = 400;
+export const MATCH_RETRY_MAX_MS = 4000;
+
+/** Пауза после серии неудачных refresh: 0.4 → 0.8 → 1.6 → потолок 4 с, плюс джиттер. */
+export function refreshRetryDelay(
+  attempt: number,
+  random: () => number = Math.random,
+): number {
+  const exp = Math.min(
+    MATCH_RETRY_MAX_MS,
+    MATCH_RETRY_BASE_MS * 2 ** Math.max(0, attempt),
+  );
+  return exp + Math.floor(random() * 120);
+}
+
 export function parseGamePayload(value: unknown): GamePreview | null {
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;

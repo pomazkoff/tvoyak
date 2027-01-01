@@ -20,6 +20,7 @@ import {
   createRefreshGate,
   parseGamePayload,
   previewReconnecting,
+  refreshRetryDelay,
   shouldRetryStaleSnapshot,
 } from "@/lib/game/match-refresh";
 import { normalizeRoomCode } from "@/lib/rooms/codes";
@@ -27,12 +28,9 @@ import {
   getBrowserSupabase,
   isSupabaseConfigured,
   onBrowserSupabaseChange,
+  setMatchReadAbort,
 } from "@/lib/supabase/browser";
-import {
-  MATCH_DEBOUNCE_MS,
-  MATCH_RETRY_MS,
-  matchPollDelay,
-} from "@/lib/supabase/mode";
+import { MATCH_DEBOUNCE_MS, matchPollDelay } from "@/lib/supabase/mode";
 import type { EffectRow, SurpriseRow } from "@/lib/game/surprises";
 import type { CatBagPublic, CatBagStroke } from "@/lib/game/cat-bag";
 import type { HeistPublic } from "@/lib/game/heist";
@@ -181,12 +179,22 @@ export function useMatch(code: string): MatchState {
       );
     }
 
+    let refreshFails = 0;
+    let refreshAbort: AbortController | null = null;
     function scheduleRetry() {
       if (cancelled || retryTimer) return;
+      const delay = refreshRetryDelay(refreshFails);
+      refreshFails += 1;
       retryTimer = setTimeout(() => {
         retryTimer = undefined;
         void refresh().catch(() => undefined);
-      }, MATCH_RETRY_MS);
+      }, delay);
+    }
+
+    function beginRefreshAbort() {
+      refreshAbort?.abort();
+      refreshAbort = new AbortController();
+      setMatchReadAbort(refreshAbort.signal);
     }
 
     async function readRoom(): Promise<RoomRow | null | "error"> {
@@ -406,6 +414,7 @@ export function useMatch(code: string): MatchState {
       const gateTicket = gate.begin();
       if (gateTicket === null) return;
       const ticket = ++requested;
+      beginRefreshAbort();
       armWatchdog();
       try {
         let snapshot: Snapshot | "missing" | "error";
@@ -450,6 +459,7 @@ export function useMatch(code: string): MatchState {
         snapshotVersion = snapshot.game.version;
         noteKnownVersion(snapshot.game.version);
         ready = true;
+        refreshFails = 0;
         lastRoom = snapshot.room;
         const fingerprint = JSON.stringify(snapshot);
         const lagging = knownVersion > snapshotVersion;
@@ -512,15 +522,37 @@ export function useMatch(code: string): MatchState {
       nextChannel.subscribe((status) => {
         live = status === "SUBSCRIBED";
         if (live) {
+          channelFails = 0;
           if (knownVersion <= shownVersion) markReconnect(false);
           onChange();
-        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          return;
+        }
+        if (
+          status === "CHANNEL_ERROR" ||
+          status === "TIMED_OUT" ||
+          status === "CLOSED"
+        ) {
+          if (cancelled || switching) return;
           live = false;
           if (ready) markReconnect(true);
+          void refresh().catch(() => undefined);
+          scheduleChannelRetry();
         }
       });
       if (cancelled) void supabase.removeChannel(nextChannel);
       else channel = nextChannel;
+    }
+
+    let channelFails = 0;
+    let channelTimer: ReturnType<typeof setTimeout> | undefined;
+    function scheduleChannelRetry() {
+      if (cancelled || channelTimer || !lastRoom) return;
+      const delay = refreshRetryDelay(channelFails);
+      channelFails += 1;
+      channelTimer = setTimeout(() => {
+        channelTimer = undefined;
+        if (!cancelled) resubscribe();
+      }, delay);
     }
 
     let switching = false;
@@ -610,6 +642,9 @@ export function useMatch(code: string): MatchState {
       if (retryTimer) clearTimeout(retryTimer);
       if (lagTimer) clearTimeout(lagTimer);
       if (watchdog) clearTimeout(watchdog);
+      if (channelTimer) clearTimeout(channelTimer);
+      refreshAbort?.abort();
+      setMatchReadAbort(null);
       window.removeEventListener(MATCH_RELOAD_EVENT, onRequest);
       window.removeEventListener("focus", onRequest);
       window.removeEventListener("online", onRequest);

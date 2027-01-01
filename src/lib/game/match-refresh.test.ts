@@ -4,6 +4,7 @@ import {
   isLagging,
   parseGamePayload,
   previewReconnecting,
+  refreshRetryDelay,
   shouldRetryStaleSnapshot,
 } from "./match-refresh";
 
@@ -50,5 +51,14 @@ describe("устаревший снимок", () => {
     expect(shouldRetryStaleSnapshot(4, 5, 6)).toBe(true);
     expect(shouldRetryStaleSnapshot(5, 5, 6)).toBe(false);
     expect(shouldRetryStaleSnapshot(4, 5, 4)).toBe(false);
+  });
+});
+
+describe("backoff повторов", () => {
+  it("растёт до потолка 4 с", () => {
+    expect(refreshRetryDelay(0, () => 0)).toBe(400);
+    expect(refreshRetryDelay(1, () => 0)).toBe(800);
+    expect(refreshRetryDelay(2, () => 0)).toBe(1600);
+    expect(refreshRetryDelay(8, () => 0)).toBe(4000);
   });
 });

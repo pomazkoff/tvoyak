@@ -15,6 +15,41 @@ import {
   requestMethod,
 } from "@/lib/supabase/timeout-fetch";
 
+let matchReadAbort: AbortSignal | null = null;
+
+/** Новый refresh обрывает чтения предыдущего снимка, запись не трогает. */
+export function setMatchReadAbort(signal: AbortSignal | null): void {
+  matchReadAbort = signal;
+}
+
+function requestUrl(input: RequestInfo | URL): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+}
+
+function isMatchRead(input: RequestInfo | URL, init?: RequestInit): boolean {
+  const method = requestMethod(input, init);
+  if (method === "GET" || method === "HEAD") return true;
+  return requestUrl(input).includes("/rpc/match_snapshot");
+}
+
+function withMatchAbort(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): RequestInit | undefined {
+  if (!matchReadAbort || !isMatchRead(input, init)) return init;
+  if (!init?.signal) return { ...init, signal: matchReadAbort };
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (init.signal.aborted || matchReadAbort.aborted) controller.abort();
+  else {
+    init.signal.addEventListener("abort", abort, { once: true });
+    matchReadAbort.addEventListener("abort", abort, { once: true });
+  }
+  return { ...init, signal: controller.signal };
+}
+
 let client: SupabaseClient | null = null;
 let clientUrl: string | null = null;
 let modePromise: Promise<SupabaseMode> | null = null;
@@ -124,22 +159,24 @@ function resolvedSupabaseUrl(): string {
  * клиента: в прокси это тот же `/sb`, вебсокет идёт на `/sb/realtime/v1`.
  */
 export const supabaseFetch: typeof fetch = async (input, init) => {
+  const guarded = withMatchAbort(input, init);
   const mode = await getSupabaseMode();
-  if (mode === "proxy") return proxyFetch(input, init);
+  if (mode === "proxy") return proxyFetch(input, guarded);
   try {
-    return await fetchWithTimeout(fetch, input, init);
+    return await fetchWithTimeout(fetch, input, guarded);
   } catch (error) {
     // Прямой доступ пропал посреди партии (оператор начал резать) —
     // перепроверяем и дальше ходим через прокси. Повторяем сразу только
     // чтение: запись могла дойти до базы, её не дублируем.
     const aborted =
+      guarded?.signal?.aborted ||
       init?.signal?.aborted ||
       (error instanceof DOMException && error.name === "AbortError");
     if (manual || aborted) throw error;
     await recheckDirect();
     const method = requestMethod(input, init);
     if (currentMode === "proxy" && (method === "GET" || method === "HEAD"))
-      return proxyFetch(input, init);
+      return proxyFetch(input, guarded);
     throw error;
   }
 };

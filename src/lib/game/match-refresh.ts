@@ -13,8 +13,24 @@ export type GamePreview = {
 
 /** Если refresh висит дольше этого, следующий может стартовать параллельно. */
 export const REFRESH_STALE_MS = 1200;
+/** Сторож: если refresh не завершился, сами запускаем новый. */
+export const REFRESH_WATCHDOG_MS = 3000;
 /** Баннер, если известная версия так и не догнала показанную. */
 export const MATCH_LAG_MS = 800;
+
+/** Устаревший снимок всё ещё отстаёт от уже известной версии — нужен повтор. */
+export function shouldRetryStaleSnapshot(
+  snapshotVersion: number,
+  shownVersion: number,
+  knownVersion: number,
+): boolean {
+  return snapshotVersion < shownVersion && snapshotVersion < knownVersion;
+}
+
+/** Превью фазы не включает баннер: его показывает только таймер отставания. */
+export function previewReconnecting(previous: boolean): boolean {
+  return previous;
+}
 
 export function parseGamePayload(value: unknown): GamePreview | null {
   if (!value || typeof value !== "object") return null;

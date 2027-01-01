@@ -202,6 +202,7 @@ export function getBrowserSupabase(): SupabaseClient {
       autoRefreshToken: false,
     },
     global: { fetch: supabaseFetch },
+    db: { retry: false },
   });
   clientUrl = url;
   if (previous && previous !== url) notifyClientListeners();

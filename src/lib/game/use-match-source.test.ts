@@ -24,4 +24,12 @@ describe("синхронизация партии", () => {
     expect(source).toContain("applyGamePreview");
     expect(source).toContain("onBrowserSupabaseChange");
   });
+
+  it("ловит исключение снимка, сторожит refresh и не мигает баннером", () => {
+    expect(source).toContain("snapshot = await loadSnapshot()");
+    expect(source).toContain("snapshot = \"error\"");
+    expect(source).toContain("shouldRetryStaleSnapshot");
+    expect(source).toContain("REFRESH_WATCHDOG_MS");
+    expect(source).toContain("previewReconnecting(prev.reconnecting)");
+  });
 });

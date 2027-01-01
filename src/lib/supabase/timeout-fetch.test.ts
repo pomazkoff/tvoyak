@@ -3,8 +3,13 @@ import { fetchWithTimeout, timeoutForRequest } from "./timeout-fetch";
 
 describe("тайм-аут запросов", () => {
   it("чтение короче записи", () => {
-    expect(timeoutForRequest("https://x", { method: "GET" })).toBe(2500);
+    expect(timeoutForRequest("https://x", { method: "GET" })).toBe(5000);
     expect(timeoutForRequest("https://x", { method: "POST" })).toBe(8000);
+    expect(
+      timeoutForRequest("https://x/rest/v1/rpc/match_snapshot", {
+        method: "POST",
+      }),
+    ).toBe(5000);
   });
 
   it("обрывает зависший fetch через AbortController", async () => {

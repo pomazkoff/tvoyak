@@ -1,6 +1,6 @@
 /** Тайм-аут fetch через AbortController: AbortSignal.timeout нет в Chrome 79. */
 
-export const SUPABASE_READ_TIMEOUT_MS = 2500;
+export const SUPABASE_READ_TIMEOUT_MS = 5000;
 export const SUPABASE_WRITE_TIMEOUT_MS = 8000;
 
 export function requestMethod(
@@ -12,11 +12,21 @@ export function requestMethod(
   ).toUpperCase();
 }
 
+function requestUrl(input: RequestInfo | URL): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+}
+
 export function timeoutForRequest(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): number {
   const method = requestMethod(input, init);
+  // match_snapshot только читает, хотя RPC идёт POST-ом.
+  if (requestUrl(input).includes("/rpc/match_snapshot")) {
+    return SUPABASE_READ_TIMEOUT_MS;
+  }
   return method === "GET" || method === "HEAD"
     ? SUPABASE_READ_TIMEOUT_MS
     : SUPABASE_WRITE_TIMEOUT_MS;

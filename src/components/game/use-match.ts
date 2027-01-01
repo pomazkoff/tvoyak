@@ -16,8 +16,11 @@ import {
 } from "@/lib/game/match-sync";
 import {
   MATCH_LAG_MS,
+  REFRESH_WATCHDOG_MS,
   createRefreshGate,
   parseGamePayload,
+  previewReconnecting,
+  shouldRetryStaleSnapshot,
 } from "@/lib/game/match-refresh";
 import { normalizeRoomCode } from "@/lib/rooms/codes";
 import {
@@ -172,7 +175,7 @@ export function useMatch(code: string): MatchState {
           ? {
               ...prev,
               game: { ...prev.game, ...game },
-              reconnecting: knownVersion > snapshotVersion,
+              reconnecting: previewReconnecting(prev.reconnecting),
             }
           : prev,
       );
@@ -390,12 +393,27 @@ export function useMatch(code: string): MatchState {
       }
     }
 
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    function armWatchdog() {
+      if (watchdog) clearTimeout(watchdog);
+      watchdog = setTimeout(() => {
+        watchdog = undefined;
+        if (!cancelled) void refresh().catch(() => undefined);
+      }, REFRESH_WATCHDOG_MS);
+    }
+
     async function refresh() {
       const gateTicket = gate.begin();
       if (gateTicket === null) return;
       const ticket = ++requested;
+      armWatchdog();
       try {
-        const snapshot = await loadSnapshot();
+        let snapshot: Snapshot | "missing" | "error";
+        try {
+          snapshot = await loadSnapshot();
+        } catch {
+          snapshot = "error";
+        }
         if (cancelled) return;
         if (snapshot === "missing" || snapshot === "error") {
           if (!ready && ticket > applied) {
@@ -415,7 +433,18 @@ export function useMatch(code: string): MatchState {
           return;
         }
         if (ticket < applied) return;
-        if (snapshot.game.version < shownVersion) return;
+        if (snapshot.game.version < shownVersion) {
+          if (
+            shouldRetryStaleSnapshot(
+              snapshot.game.version,
+              shownVersion,
+              knownVersion,
+            )
+          ) {
+            scheduleRetry();
+          }
+          return;
+        }
         applied = ticket;
         shownVersion = snapshot.game.version;
         snapshotVersion = snapshot.game.version;
@@ -433,6 +462,10 @@ export function useMatch(code: string): MatchState {
         if (!roomId) {
           roomId = snapshot.room.id;
           subscribe(snapshot.room);
+        }
+        if (watchdog && snapshot.game.version >= knownVersion) {
+          clearTimeout(watchdog);
+          watchdog = undefined;
         }
       } finally {
         if (gate.end(gateTicket) && !cancelled) {
@@ -576,6 +609,7 @@ export function useMatch(code: string): MatchState {
       if (poll) clearTimeout(poll);
       if (retryTimer) clearTimeout(retryTimer);
       if (lagTimer) clearTimeout(lagTimer);
+      if (watchdog) clearTimeout(watchdog);
       window.removeEventListener(MATCH_RELOAD_EVENT, onRequest);
       window.removeEventListener("focus", onRequest);
       window.removeEventListener("online", onRequest);

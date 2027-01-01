@@ -3,6 +3,8 @@ import {
   createRefreshGate,
   isLagging,
   parseGamePayload,
+  previewReconnecting,
+  shouldRetryStaleSnapshot,
 } from "./match-refresh";
 
 describe("refresh gate", () => {
@@ -35,5 +37,18 @@ describe("баннер отставания", () => {
     expect(isLagging(3, 4, 1000, 1500)).toBe(false);
     expect(isLagging(3, 4, 1000, 1900)).toBe(true);
     expect(isLagging(4, 4, 1000, 5000)).toBe(false);
+  });
+
+  it("превью фазы не включает баннер само", () => {
+    expect(previewReconnecting(false)).toBe(false);
+    expect(previewReconnecting(true)).toBe(true);
+  });
+});
+
+describe("устаревший снимок", () => {
+  it("просит повтор, если версия ниже уже известной", () => {
+    expect(shouldRetryStaleSnapshot(4, 5, 6)).toBe(true);
+    expect(shouldRetryStaleSnapshot(5, 5, 6)).toBe(false);
+    expect(shouldRetryStaleSnapshot(4, 5, 4)).toBe(false);
   });
 });

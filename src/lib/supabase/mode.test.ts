@@ -92,10 +92,10 @@ describe("проба прямого доступа", () => {
 });
 
 describe("частота опроса партии", () => {
-  it("с realtime как раньше, без него чаще, в фоне реже", () => {
-    expect(matchPollDelay(true, false)).toBe(3000);
-    expect(matchPollDelay(true, true)).toBe(3000);
-    expect(matchPollDelay(false, false)).toBe(1000);
+  it("с realtime редкая страховка, без него чаще, в фоне реже", () => {
+    expect(matchPollDelay(true, false)).toBe(8000);
+    expect(matchPollDelay(true, true)).toBe(8000);
+    expect(matchPollDelay(false, false)).toBe(2000);
     expect(matchPollDelay(false, true)).toBe(5000);
   });
 });

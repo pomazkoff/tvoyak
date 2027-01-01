@@ -8,6 +8,10 @@ import { hostPath } from "@/lib/rooms/host-link";
 import { messageFor } from "@/lib/rooms/messages";
 import { saveHostSecret } from "@/lib/rooms/storage";
 import { markTvDisplay, normalizeTvCode } from "@/lib/rooms/tv-code";
+import { tvRemoteAction } from "@/lib/rooms/tv-keys";
+import { installLegacyPolyfills } from "@/lib/supabase/polyfills";
+
+installLegacyPolyfills();
 
 const KEYS = [
   "1",
@@ -46,6 +50,7 @@ export function TvScreen() {
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   const digitsRef = useRef("");
   const busyRef = useRef(false);
+  const fallbackRef = useRef<HTMLInputElement | null>(null);
   const router = useRouter();
 
   useEffect(() => {
@@ -124,31 +129,40 @@ export function TvScreen() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      const action = tvRemoteAction(event);
+      if (!action) return;
       const target = event.target;
+      const inFallback =
+        target instanceof HTMLElement && target.tagName === "INPUT";
+      // В поле ввода цифры, Backspace и Delete правит само поле.
       if (
-        target instanceof HTMLElement &&
-        (target.tagName === "TEXTAREA" || target.tagName === "INPUT")
+        inFallback &&
+        (action.type === "digit" || action.type === "backspace")
       ) {
         return;
       }
-      if (event.key.startsWith("Arrow")) {
+      if (action.type === "arrow") {
         event.preventDefault();
-        setFocusIndex((index) => stepFocus(index, event.key));
+        setFocusIndex((index) => stepFocus(index, action.key));
         return;
       }
-      if (event.key === "Backspace") {
+      if (action.type === "backspace") {
         event.preventDefault();
         backspace();
         return;
       }
-      if (/^[0-9]$/.test(event.key)) {
+      if (action.type === "enter") {
         event.preventDefault();
-        append(event.key);
+        if (digitsRef.current.length === 6) void submit(digitsRef.current);
+        else setError("Нужны все шесть цифр.");
+        return;
       }
+      event.preventDefault();
+      append(action.digit);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [append, backspace]);
+  }, [append, backspace, submit]);
 
   function press(key: (typeof KEYS)[number]) {
     if (key === "←") {
@@ -195,6 +209,27 @@ export function TvScreen() {
           {busy ? "Открываем табло…" : "Цифры с пульта или кнопки на экране"}
         </p>
       )}
+      <label className="tv-fallback">
+        <span>Или введите код</span>
+        <input
+          ref={fallbackRef}
+          className="tv-fallback-input mono"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="one-time-code"
+          maxLength={6}
+          value={digits}
+          disabled={busy}
+          aria-label="Шестизначный код"
+          onChange={(event) => {
+            const next = event.target.value.replace(/\D/g, "").slice(0, 6);
+            digitsRef.current = next;
+            setDigits(next);
+            setError(null);
+            if (next.length === 6) void submit(next);
+          }}
+        />
+      </label>
       <div className="tv-pad" role="group" aria-label="Клавиатура">
         {KEYS.map((key, index) => (
           <button

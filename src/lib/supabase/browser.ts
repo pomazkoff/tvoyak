@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   MODE_OVERRIDE_KEY,
   MODE_SESSION_KEY,
+  PROXY_PATH,
   overrideFromSearch,
   parseMode,
   pickMode,
@@ -9,12 +10,65 @@ import {
   toProxyUrl,
   type SupabaseMode,
 } from "@/lib/supabase/mode";
+import {
+  fetchWithTimeout,
+  requestMethod,
+} from "@/lib/supabase/timeout-fetch";
+
+let matchReadAbort: AbortSignal | null = null;
+
+/** Новый refresh обрывает чтения предыдущего снимка, запись не трогает. */
+export function setMatchReadAbort(signal: AbortSignal | null): void {
+  matchReadAbort = signal;
+}
+
+function requestUrl(input: RequestInfo | URL): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  return input.url;
+}
+
+function isMatchRead(input: RequestInfo | URL, init?: RequestInit): boolean {
+  const method = requestMethod(input, init);
+  if (method === "GET" || method === "HEAD") return true;
+  return requestUrl(input).includes("/rpc/match_snapshot");
+}
+
+function withMatchAbort(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): RequestInit | undefined {
+  if (!matchReadAbort || !isMatchRead(input, init)) return init;
+  if (!init?.signal) return { ...init, signal: matchReadAbort };
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (init.signal.aborted || matchReadAbort.aborted) controller.abort();
+  else {
+    init.signal.addEventListener("abort", abort, { once: true });
+    matchReadAbort.addEventListener("abort", abort, { once: true });
+  }
+  return { ...init, signal: controller.signal };
+}
 
 let client: SupabaseClient | null = null;
+let clientUrl: string | null = null;
 let modePromise: Promise<SupabaseMode> | null = null;
 let currentMode: SupabaseMode | null = null;
 let manual = false;
 let reprobe: Promise<void> | null = null;
+const clientListeners = new Set<() => void>();
+
+function notifyClientListeners(): void {
+  for (const listener of clientListeners) listener();
+}
+
+/** Смена клиента после перехода direct → proxy: экраны переподписывают realtime. */
+export function onBrowserSupabaseChange(listener: () => void): () => void {
+  clientListeners.add(listener);
+  return () => {
+    clientListeners.delete(listener);
+  };
+}
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(
@@ -86,32 +140,43 @@ export function getSupabaseMode(): Promise<SupabaseMode> {
   return modePromise;
 }
 
-/** Уже известно, что ходим через прокси (realtime тогда не поднимаем). */
+/** Уже известно, что ходим через прокси (`/sb`, включая websocket). */
 export function isProxyMode(): boolean {
   return currentMode === "proxy";
 }
 
+function resolvedSupabaseUrl(): string {
+  const direct = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  if (typeof window !== "undefined" && currentMode === "proxy") {
+    return `${window.location.origin}${PROXY_PATH}`;
+  }
+  return direct;
+}
+
 /**
  * fetch для supabase-js: дожидается выбора режима и в режиме прокси
- * отправляет запрос на `${origin}/sb/...`. Realtime (вебсокет) этим fetch
- * не пользуется и всегда идёт напрямую.
+ * отправляет запрос на `${origin}/sb/...`. Realtime берёт базовый URL
+ * клиента: в прокси это тот же `/sb`, вебсокет идёт на `/sb/realtime/v1`.
  */
 export const supabaseFetch: typeof fetch = async (input, init) => {
+  const guarded = withMatchAbort(input, init);
   const mode = await getSupabaseMode();
-  if (mode === "proxy") return proxyFetch(input, init);
+  if (mode === "proxy") return proxyFetch(input, guarded);
   try {
-    return await fetch(input, init);
+    return await fetchWithTimeout(fetch, input, guarded);
   } catch (error) {
     // Прямой доступ пропал посреди партии (оператор начал резать) —
     // перепроверяем и дальше ходим через прокси. Повторяем сразу только
     // чтение: запись могла дойти до базы, её не дублируем.
-    if (manual || init?.signal?.aborted) throw error;
+    const aborted =
+      guarded?.signal?.aborted ||
+      init?.signal?.aborted ||
+      (error instanceof DOMException && error.name === "AbortError");
+    if (manual || aborted) throw error;
     await recheckDirect();
-    const method = (
-      init?.method ?? (input instanceof Request ? input.method : "GET")
-    ).toUpperCase();
+    const method = requestMethod(input, init);
     if (currentMode === "proxy" && (method === "GET" || method === "HEAD"))
-      return proxyFetch(input, init);
+      return proxyFetch(input, guarded);
     throw error;
   }
 };
@@ -123,10 +188,18 @@ function proxyFetch(
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   const origin = window.location.origin;
   if (typeof input === "string" || input instanceof URL) {
-    return fetch(toProxyUrl(String(input), base, origin), init);
+    return fetchWithTimeout(
+      fetch,
+      toProxyUrl(String(input), base, origin),
+      init,
+    );
   }
   const target = toProxyUrl(input.url, base, origin);
-  return fetch(target === input.url ? input : new Request(target, input), init);
+  return fetchWithTimeout(
+    fetch,
+    target === input.url ? input : new Request(target, input),
+    init,
+  );
 }
 
 function recheckDirect(): Promise<void> {
@@ -138,6 +211,9 @@ function recheckDirect(): Promise<void> {
       setMode("proxy");
       modePromise = Promise.resolve<SupabaseMode>("proxy");
       writeStorage(() => sessionStorage, MODE_SESSION_KEY, "proxy");
+      client = null;
+      clientUrl = null;
+      notifyClientListeners();
     })
     .finally(() => {
       // Следующую перепроверку разрешаем не раньше чем через 10 с.
@@ -149,21 +225,23 @@ function recheckDirect(): Promise<void> {
 }
 
 export function getBrowserSupabase(): SupabaseClient {
-  if (client) return client;
-
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = resolvedSupabaseUrl();
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) {
     throw new Error("Supabase не настроен");
   }
+  if (client && clientUrl === url) return client;
 
+  const previous = clientUrl;
   client = createClient(url, key, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
     },
     global: { fetch: supabaseFetch },
+    db: { retry: false },
   });
-
+  clientUrl = url;
+  if (previous && previous !== url) notifyClientListeners();
   return client;
 }

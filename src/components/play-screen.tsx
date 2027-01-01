@@ -29,6 +29,7 @@ import {
   useMatch,
   useNow,
 } from "@/components/game/use-match";
+import { SyncBanner } from "@/components/game/sync-banner";
 import { Logo } from "@/components/marks";
 import { SeasonalLine } from "@/components/seasonal/seasonal-line";
 import { Panel, Shell } from "@/components/shell";
@@ -212,6 +213,7 @@ export function PlayScreen({ code }: { code: string }) {
       0;
     return (
       <div className={`phone${remote ? " phone-remote" : ""}`}>
+        <SyncBanner on={match.reconnecting} />
         <header className="phone-bar">
           <Logo compact />
           <p className="hand phone-who">
@@ -279,6 +281,9 @@ export function PlayScreen({ code }: { code: string }) {
       ) : null}
       {session ? (
         <div className="grid gap-4">
+          {match.status === "ready" ? (
+            <SyncBanner on={match.reconnecting} />
+          ) : null}
           <p className="hand text-4xl">
             {session.role === "spectator" ? "Вы зритель" : "Вы в игре"},{" "}
             {session.nickname}

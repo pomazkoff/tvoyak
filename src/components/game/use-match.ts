@@ -8,14 +8,29 @@ import {
   clockKey,
   clockRetryDelay,
 } from "@/lib/game/clock";
+import {
+  createDebounced,
+  isMissingRpc,
+  isSchemaError,
+  matchTablesForRoom,
+} from "@/lib/game/match-sync";
+import {
+  MATCH_LAG_MS,
+  REFRESH_WATCHDOG_MS,
+  createRefreshGate,
+  parseGamePayload,
+  previewReconnecting,
+  refreshRetryDelay,
+  shouldRetryStaleSnapshot,
+} from "@/lib/game/match-refresh";
 import { normalizeRoomCode } from "@/lib/rooms/codes";
 import {
   getBrowserSupabase,
-  getSupabaseMode,
-  isProxyMode,
   isSupabaseConfigured,
+  onBrowserSupabaseChange,
+  setMatchReadAbort,
 } from "@/lib/supabase/browser";
-import { matchPollDelay } from "@/lib/supabase/mode";
+import { MATCH_DEBOUNCE_MS, matchPollDelay } from "@/lib/supabase/mode";
 import type { EffectRow, SurpriseRow } from "@/lib/game/surprises";
 import type { CatBagPublic, CatBagStroke } from "@/lib/game/cat-bag";
 import type { HeistPublic } from "@/lib/game/heist";
@@ -53,16 +68,13 @@ export type MatchState =
       game: GameRow;
       board: BoardCell[];
       buzzes: BuzzMark[];
-      /** Сюрпризы партии (открытые клетки-сюрпризы). */
       surprises: SurpriseRow[];
-      /** Действующие эффекты сюрпризов. */
       effects: EffectRow[];
       catBag: CatBagPublic | null;
       catBagStrokes: CatBagStroke[];
-      /** Публичный снимок «Ограбления». null — раунда нет или нет миграции. */
       heist: HeistPublic | null;
-      /** Состояние «Ведущего-злодея». null — режим выключен или миграции нет. */
       villain: VillainPublicState | null;
+      reconnecting: boolean;
     };
 
 const gameColumns =
@@ -74,15 +86,27 @@ const roomColumns =
 const roomTogetherColumns =
   "play_mode, team_score, team_streak, team_best_streak, team_correct, team_played, team_record";
 
-/** Попросить все открытые экраны партии перечитать состояние сейчас. */
 export function requestMatchReload(): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new Event(MATCH_RELOAD_EVENT));
 }
 
 const MATCH_RELOAD_EVENT = "tvoyak:match-reload";
-/** Опрос, пока предыдущий ещё идёт дольше этого, не копим. */
 const POLL_STUCK_MS = 8000;
+
+type Snapshot = {
+  room: RoomRow;
+  players: PlayerRow[];
+  game: GameRow;
+  board: BoardCell[];
+  buzzes: BuzzMark[];
+  surprises: SurpriseRow[];
+  effects: EffectRow[];
+  catBag: CatBagPublic | null;
+  catBagStrokes: CatBagStroke[];
+  heist: HeistPublic | null;
+  villain: VillainPublicState | null;
+};
 
 export function useMatch(code: string): MatchState {
   const [state, setState] = useState<MatchState>({ status: "loading" });
@@ -92,52 +116,122 @@ export function useMatch(code: string): MatchState {
     const normalized = normalizeRoomCode(code);
     if (!normalized || !isSupabaseConfigured()) return;
 
-    const supabase = getBrowserSupabase();
     let cancelled = false;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let channel: { unsubscribe?: () => void } | null = null;
+    let supabase = getBrowserSupabase();
     let roomId: string | null = null;
-    // Ответы могут прийти не по порядку: применяем только самый свежий
-    // запрос и никогда не откатываем версию партии назад.
+    let lastRoom: RoomRow | null = null;
+    let roomSelect: string | null = null;
+    let roomsDirty = true;
     let requested = 0;
     let applied = 0;
     let shownVersion = -1;
+    let snapshotVersion = -1;
+    let knownVersion = -1;
+    let lagSince: number | null = null;
     let ready = false;
     let lastFingerprint = "";
-    // Realtime подписан и живой. Пока нет — опрос идёт чаще.
     let live = false;
+    const gate = createRefreshGate();
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let lagTimer: ReturnType<typeof setTimeout> | undefined;
+    let snapshotRpc: boolean | null = null;
+
+    function markReconnect(on: boolean) {
+      setState((prev) =>
+        prev.status === "ready" ? { ...prev, reconnecting: on } : prev,
+      );
+    }
+
+    function noteKnownVersion(version: number) {
+      if (version > knownVersion) knownVersion = version;
+      if (knownVersion > snapshotVersion) {
+        if (lagSince === null) lagSince = Date.now();
+        if (!lagTimer) {
+          lagTimer = setTimeout(() => {
+            lagTimer = undefined;
+            if (!cancelled && knownVersion > snapshotVersion) markReconnect(true);
+          }, MATCH_LAG_MS);
+        }
+      } else {
+        lagSince = null;
+        if (lagTimer) {
+          clearTimeout(lagTimer);
+          lagTimer = undefined;
+        }
+      }
+    }
+
+    function applyGamePreview(raw: unknown) {
+      const game = parseGamePayload(raw);
+      if (!game || game.version < shownVersion) return;
+      noteKnownVersion(game.version);
+      if (!ready) return;
+      shownVersion = Math.max(shownVersion, game.version);
+      setState((prev) =>
+        prev.status === "ready"
+          ? {
+              ...prev,
+              game: { ...prev.game, ...game },
+              reconnecting: previewReconnecting(prev.reconnecting),
+            }
+          : prev,
+      );
+    }
+
+    let refreshFails = 0;
+    let refreshAbort: AbortController | null = null;
+    function scheduleRetry() {
+      if (cancelled || retryTimer) return;
+      const delay = refreshRetryDelay(refreshFails);
+      refreshFails += 1;
+      retryTimer = setTimeout(() => {
+        retryTimer = undefined;
+        void refresh().catch(() => undefined);
+      }, delay);
+    }
+
+    function beginRefreshAbort() {
+      refreshAbort?.abort();
+      refreshAbort = new AbortController();
+      setMatchReadAbort(refreshAbort.signal);
+    }
 
     async function readRoom(): Promise<RoomRow | null | "error"> {
-      // host_label и колонки «Вместе» появляются миграциями. Нет колонки —
-      // PostgREST отвергает весь select, поэтому пробуем наборы от полного
-      // к старому. Старая база остаётся соревновательной и без имени ведущего.
+      if (!roomsDirty && lastRoom) return lastRoom;
       const selects = [
-        `${roomColumns}, cat_bag, heist_mode, villain, host_label, ${roomTogetherColumns}`,
-        // В проде нет host_label: новые колонки читаем и без неё.
+        roomSelect,
         `${roomColumns}, cat_bag, heist_mode, villain, ${roomTogetherColumns}`,
-        `${roomColumns}, cat_bag, heist_mode, host_label, ${roomTogetherColumns}`,
         `${roomColumns}, cat_bag, heist_mode, ${roomTogetherColumns}`,
-        `${roomColumns}, cat_bag, host_label, ${roomTogetherColumns}`,
         `${roomColumns}, cat_bag, ${roomTogetherColumns}`,
         `${roomColumns}, heist_mode, ${roomTogetherColumns}`,
-        `${roomColumns}, host_label, ${roomTogetherColumns}`,
         `${roomColumns}, ${roomTogetherColumns}`,
-        `${roomColumns}, host_label`,
         roomColumns,
-      ];
-      let failed = false;
+      ].filter((columns, index, all): columns is string =>
+        Boolean(columns && all.indexOf(columns) === index),
+      );
       for (const columns of selects) {
         const result = await supabase
           .from("rooms")
           .select(columns)
           .eq("code", normalized)
           .maybeSingle();
-        if (!result.error) return (result.data as RoomRow | null) ?? null;
-        failed = true;
+        if (!result.error) {
+          roomSelect = columns;
+          lastRoom = (result.data as RoomRow | null) ?? null;
+          roomsDirty = false;
+          return lastRoom;
+        }
+        if (!isSchemaError(result.error)) return "error";
       }
-      return failed ? "error" : null;
+      return "error";
     }
 
-    async function load(room: RoomRow) {
+    async function loadFallback(room: RoomRow): Promise<Snapshot> {
+      const wantCat = room.cat_bag === true;
+      const wantHeist = Boolean(room.heist_mode && room.heist_mode !== "off");
+      const wantVillain = room.villain === true;
+      const wantSurprises = room.surprises === true;
       const [
         playersResult,
         gameResult,
@@ -170,41 +264,53 @@ export function useMatch(code: string): MatchState {
           .from("buzzes")
           .select("question_id, player_id")
           .eq("room_id", room.id),
-        supabase
-          .from("room_surprises")
-          .select(
-            "id, question_id, round, opener_player_id, effect, status, outcome, created_at",
-          )
-          .eq("room_id", room.id)
-          .order("created_at", { ascending: true }),
-        supabase
-          .from("room_effects")
-          .select("id, player_id, effect, question_id, status")
-          .eq("room_id", room.id)
-          .eq("status", "active")
-          .order("created_at", { ascending: true }),
-        supabase
-          .from("cat_bag_runs")
-          .select("public_state")
-          .eq("room_id", room.id)
-          .maybeSingle(),
-        supabase
-          .from("cat_bag_strokes")
-          .select("seq, points")
-          .eq("room_id", room.id)
-          .order("seq", { ascending: true }),
-        supabase
-          .from("heist_public")
-          .select("payload")
-          .eq("room_id", room.id)
-          .maybeSingle(),
-        supabase
-          .from("room_villain")
-          .select(
-            "line, line_seq, event, curse, rule, llm_calls, questions_played",
-          )
-          .eq("room_id", room.id)
-          .maybeSingle(),
+        wantSurprises
+          ? supabase
+              .from("room_surprises")
+              .select(
+                "id, question_id, round, opener_player_id, effect, status, outcome, created_at",
+              )
+              .eq("room_id", room.id)
+              .order("created_at", { ascending: true })
+          : Promise.resolve({ data: [], error: null }),
+        wantSurprises
+          ? supabase
+              .from("room_effects")
+              .select("id, player_id, effect, question_id, status")
+              .eq("room_id", room.id)
+              .eq("status", "active")
+              .order("created_at", { ascending: true })
+          : Promise.resolve({ data: [], error: null }),
+        wantCat
+          ? supabase
+              .from("cat_bag_runs")
+              .select("public_state")
+              .eq("room_id", room.id)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+        wantCat
+          ? supabase
+              .from("cat_bag_strokes")
+              .select("seq, points")
+              .eq("room_id", room.id)
+              .order("seq", { ascending: true })
+          : Promise.resolve({ data: [], error: null }),
+        wantHeist
+          ? supabase
+              .from("heist_public")
+              .select("payload")
+              .eq("room_id", room.id)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
+        wantVillain
+          ? supabase
+              .from("room_villain")
+              .select(
+                "line, line_seq, event, curse, rule, llm_calls, questions_played",
+              )
+              .eq("room_id", room.id)
+              .maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
       ]);
       if (
         playersResult.error ||
@@ -215,11 +321,11 @@ export function useMatch(code: string): MatchState {
         throw new Error("load");
       }
       return {
+        room,
         players: (playersResult.data ?? []) as PlayerRow[],
         game: gameResult.data as GameRow,
         board: (boardResult.data ?? []) as BoardCell[],
         buzzes: (buzzResult.data ?? []) as BuzzMark[],
-        // Таблиц сюрпризов может не быть на старой базе — тогда пусто.
         surprises: surpriseResult.error
           ? []
           : ((surpriseResult.data ?? []) as SurpriseRow[]),
@@ -237,111 +343,276 @@ export function useMatch(code: string): MatchState {
           ? null
           : ((heistResult.data?.payload as HeistPublic | undefined) ?? null),
         villain:
-          room.villain === true && !villainResult.error
+          wantVillain && !villainResult.error
             ? parseVillainState(villainResult.data)
             : null,
       };
     }
 
-    // Каждый раз перечитываем и комнату (статус, режим ведущего, «трек
-    // включает ведущий»), и партию целиком.
-    async function refresh() {
-      const ticket = ++requested;
+    function parseSnapshot(data: unknown): Snapshot | "missing" | null {
+      if (!data || typeof data !== "object") return null;
+      const row = data as Record<string, unknown>;
+      if (row.ok === false && row.error === "missing") return "missing";
+      if (row.ok !== true || !row.room || !row.game) return null;
+      const room = row.room as RoomRow;
+      return {
+        room,
+        players: (Array.isArray(row.players) ? row.players : []) as PlayerRow[],
+        game: row.game as GameRow,
+        board: (Array.isArray(row.board) ? row.board : []) as BoardCell[],
+        buzzes: (Array.isArray(row.buzzes) ? row.buzzes : []) as BuzzMark[],
+        surprises: (Array.isArray(row.surprises)
+          ? row.surprises
+          : []) as SurpriseRow[],
+        effects: (Array.isArray(row.effects) ? row.effects : []) as EffectRow[],
+        catBag: (row.cat_bag as CatBagPublic | null) ?? null,
+        catBagStrokes: (Array.isArray(row.cat_bag_strokes)
+          ? row.cat_bag_strokes
+          : []) as CatBagStroke[],
+        heist: (row.heist as HeistPublic | null) ?? null,
+        villain:
+          room.villain === true ? parseVillainState(row.villain) : null,
+      };
+    }
+
+    async function loadSnapshot(): Promise<Snapshot | "missing" | "error"> {
+      if (snapshotRpc !== false) {
+        const rpc = await supabase.rpc("match_snapshot", { p_code: normalized });
+        if (!rpc.error) {
+          snapshotRpc = true;
+          const parsed = parseSnapshot(rpc.data);
+          if (parsed === "missing") return "missing";
+          if (parsed) return parsed;
+          return "error";
+        }
+        if (isMissingRpc(rpc.error) || isSchemaError(rpc.error)) {
+          snapshotRpc = false;
+        } else {
+          return "error";
+        }
+      }
       const room = await readRoom();
-      if (cancelled) return;
-      if (room === "error" || room === null) {
-        if (!ready && ticket > applied) {
-          applied = ticket;
-          setState(
-            room === null
-              ? { status: "missing" }
-              : { status: "error", message: "Не удалось прочитать комнату." },
-          );
-        }
-        return;
-      }
-      let snapshot: Awaited<ReturnType<typeof load>>;
+      if (room === "error") return "error";
+      if (room === null) return "missing";
       try {
-        snapshot = await load(room);
+        return await loadFallback(room);
       } catch {
-        if (!cancelled && !ready && ticket > applied) {
-          applied = ticket;
-          setState({
-            status: "error",
-            message: "Не удалось загрузить партию.",
-          });
-        }
-        return;
-      }
-      if (cancelled || ticket < applied) return;
-      if (snapshot.game.version < shownVersion) return;
-      applied = ticket;
-      shownVersion = snapshot.game.version;
-      ready = true;
-      // Опрос каждые 3 с: без изменений не перерисовываем экраны.
-      const fingerprint = JSON.stringify([room, snapshot]);
-      if (fingerprint === lastFingerprint) return;
-      lastFingerprint = fingerprint;
-      setState({ status: "ready", room, ...snapshot });
-      if (!roomId) {
-        roomId = room.id;
-        // Через прокси вебсокет не пройдёт: остаёмся на частом опросе.
-        if (!isProxyMode()) subscribe(room.id);
+        return "error";
       }
     }
 
-    function subscribe(id: string) {
-      const onChange = () => void refresh().catch(() => undefined);
-      const nextChannel = supabase.channel(`match:${id}`);
-      for (const table of [
-        "players",
-        "game_states",
-        "buzzes",
-        "room_surprises",
-        "room_effects",
-        "cat_bag_runs",
-        "cat_bag_strokes",
-        "heist_public",
-        "room_villain",
-      ]) {
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    function armWatchdog() {
+      if (watchdog) clearTimeout(watchdog);
+      watchdog = setTimeout(() => {
+        watchdog = undefined;
+        if (!cancelled) void refresh().catch(() => undefined);
+      }, REFRESH_WATCHDOG_MS);
+    }
+
+    async function refresh() {
+      const gateTicket = gate.begin();
+      if (gateTicket === null) return;
+      const ticket = ++requested;
+      beginRefreshAbort();
+      armWatchdog();
+      try {
+        let snapshot: Snapshot | "missing" | "error";
+        try {
+          snapshot = await loadSnapshot();
+        } catch {
+          snapshot = "error";
+        }
+        if (cancelled) return;
+        if (snapshot === "missing" || snapshot === "error") {
+          if (!ready && ticket > applied) {
+            applied = ticket;
+            setState(
+              snapshot === "missing"
+                ? { status: "missing" }
+                : {
+                    status: "error",
+                    message: "Не удалось загрузить партию.",
+                  },
+            );
+          } else if (ready) {
+            markReconnect(true);
+            scheduleRetry();
+          }
+          return;
+        }
+        if (ticket < applied) return;
+        if (snapshot.game.version < shownVersion) {
+          if (
+            shouldRetryStaleSnapshot(
+              snapshot.game.version,
+              shownVersion,
+              knownVersion,
+            )
+          ) {
+            scheduleRetry();
+          }
+          return;
+        }
+        applied = ticket;
+        shownVersion = snapshot.game.version;
+        snapshotVersion = snapshot.game.version;
+        noteKnownVersion(snapshot.game.version);
+        ready = true;
+        refreshFails = 0;
+        lastRoom = snapshot.room;
+        const fingerprint = JSON.stringify(snapshot);
+        const lagging = knownVersion > snapshotVersion;
+        if (fingerprint !== lastFingerprint) {
+          lastFingerprint = fingerprint;
+          setState({ status: "ready", reconnecting: lagging, ...snapshot });
+        } else {
+          markReconnect(lagging);
+        }
+        if (!roomId) {
+          roomId = snapshot.room.id;
+          subscribe(snapshot.room);
+        }
+        if (watchdog && snapshot.game.version >= knownVersion) {
+          clearTimeout(watchdog);
+          watchdog = undefined;
+        }
+      } finally {
+        if (gate.end(gateTicket) && !cancelled) {
+          void refresh().catch(() => undefined);
+        }
+      }
+    }
+
+    const debounced = createDebounced(() => {
+      void refresh().catch(() => undefined);
+    }, MATCH_DEBOUNCE_MS);
+
+    function subscribe(room: RoomRow) {
+      const onChange = () => debounced.trigger();
+      const nextChannel = supabase.channel(`match:${room.id}`);
+      for (const table of matchTablesForRoom(room)) {
         nextChannel.on(
           "postgres_changes",
-          { event: "*", schema: "public", table, filter: `room_id=eq.${id}` },
-          onChange,
+          {
+            event: "*",
+            schema: "public",
+            table,
+            filter: `room_id=eq.${room.id}`,
+          },
+          (payload) => {
+            if (table === "game_states") applyGamePreview(payload.new);
+            onChange();
+          },
         );
       }
       nextChannel.on(
         "postgres_changes",
-        { event: "*", schema: "public", table: "rooms", filter: `id=eq.${id}` },
-        onChange,
+        {
+          event: "*",
+          schema: "public",
+          table: "rooms",
+          filter: `id=eq.${room.id}`,
+        },
+        () => {
+          roomsDirty = true;
+          onChange();
+        },
       );
-      // После переподключения сокета могли пропустить события — перечитываем.
       nextChannel.subscribe((status) => {
         live = status === "SUBSCRIBED";
-        if (live) onChange();
+        if (live) {
+          channelFails = 0;
+          if (knownVersion <= shownVersion) markReconnect(false);
+          onChange();
+          return;
+        }
+        if (
+          status === "CHANNEL_ERROR" ||
+          status === "TIMED_OUT" ||
+          status === "CLOSED"
+        ) {
+          if (cancelled || switching) return;
+          live = false;
+          if (ready) markReconnect(true);
+          void refresh().catch(() => undefined);
+          scheduleChannelRetry();
+        }
       });
       if (cancelled) void supabase.removeChannel(nextChannel);
       else channel = nextChannel;
     }
 
+    let channelFails = 0;
+    let channelTimer: ReturnType<typeof setTimeout> | undefined;
+    function scheduleChannelRetry() {
+      if (cancelled || channelTimer || !lastRoom) return;
+      const delay = refreshRetryDelay(channelFails);
+      channelFails += 1;
+      channelTimer = setTimeout(() => {
+        channelTimer = undefined;
+        if (!cancelled) resubscribe();
+      }, delay);
+    }
+
+    let switching = false;
+    function resubscribe() {
+      if (switching) return;
+      switching = true;
+      try {
+        supabase = getBrowserSupabase();
+        if (channel) {
+          void supabase.removeChannel(channel as never);
+          channel = null;
+        }
+        roomsDirty = true;
+        if (lastRoom) subscribe(lastRoom);
+        void refresh().catch(() => undefined);
+      } finally {
+        switching = false;
+      }
+    }
+
     reloadRef.current = refresh;
-    // Режим (напрямую или через прокси) выбирается до первого чтения.
-    void getSupabaseMode()
-      .then(() => refresh())
+    const stopClientWatch = onBrowserSupabaseChange(() => {
+      if (!cancelled) resubscribe();
+    });
+    void import("@/lib/supabase/browser")
+      .then(({ getSupabaseMode }) => getSupabaseMode())
+      .then(() => {
+        supabase = getBrowserSupabase();
+        return refresh();
+      })
       .catch(() => undefined);
 
-    // Страховка, если realtime не доставил событие или сокет уснул; без
-    // realtime это основной способ узнать о ходах.
     let poll: ReturnType<typeof setTimeout> | undefined;
     let polling = 0;
     const schedule = () => {
       poll = setTimeout(
         () => {
           if (cancelled) return;
-          // Медленная сеть: не наслаиваем опросы друг на друга.
           if (!polling || Date.now() - polling > POLL_STUCK_MS) {
             polling = Date.now();
-            void refresh()
+            void (async () => {
+              if (live && ready && roomId && shownVersion >= 0) {
+                const probe = await supabase
+                  .from("game_states")
+                  .select("version")
+                  .eq("room_id", roomId)
+                  .maybeSingle();
+                const version = probe.data?.version;
+                if (
+                  !probe.error &&
+                  typeof version === "number" &&
+                  version <= snapshotVersion &&
+                  knownVersion <= snapshotVersion
+                ) {
+                  return;
+                }
+                if (typeof version === "number") noteKnownVersion(version);
+              }
+              await refresh();
+            })()
               .catch(() => undefined)
               .finally(() => {
                 polling = 0;
@@ -365,20 +636,24 @@ export function useMatch(code: string): MatchState {
 
     return () => {
       cancelled = true;
+      stopClientWatch();
+      debounced.cancel();
       if (poll) clearTimeout(poll);
+      if (retryTimer) clearTimeout(retryTimer);
+      if (lagTimer) clearTimeout(lagTimer);
+      if (watchdog) clearTimeout(watchdog);
+      if (channelTimer) clearTimeout(channelTimer);
+      refreshAbort?.abort();
+      setMatchReadAbort(null);
       window.removeEventListener(MATCH_RELOAD_EVENT, onRequest);
       window.removeEventListener("focus", onRequest);
       window.removeEventListener("online", onRequest);
       document.removeEventListener("visibilitychange", onWake);
       reloadRef.current = null;
-      if (channel) void supabase.removeChannel(channel);
+      if (channel) void supabase.removeChannel(channel as never);
     };
   }, [code]);
 
-  // Серверные сроки: когда локальный таймер дошёл до нуля, просим сервер
-  // сдвинуть партию (advance_clock идемпотентна и сверяет версию), потом
-  // перечитываем состояние. Пока версия та же — повторяем с растущей паузой:
-  // это спасает от сна вкладки, потерянного realtime и расхождения часов.
   const clockGame = state.status === "ready" ? state.game : null;
   const clockId = clockGame ? clockKey(clockGame) : null;
   const clockMode = state.status === "ready" ? state.room.host_mode : undefined;
@@ -432,8 +707,6 @@ export function useMatch(code: string): MatchState {
     };
   }, [clockId, clockDue, clockVersion, clockGame?.phase, code]);
 
-  // Финал у бота: сервер проверяет ответы сам (fuzzy + LLM), даже если
-  // телевизор закрыт. Просим об этом один раз на версию партии.
   const settleVersion =
     clockGame &&
     clockMode === "bot" &&
@@ -445,7 +718,6 @@ export function useMatch(code: string): MatchState {
     if (settleVersion === null) return;
     const normalized = normalizeRoomCode(code);
     if (!normalized) return;
-    // Небольшой разброс, чтобы все телефоны не стучались разом.
     const timer = setTimeout(
       () => {
         void fetch("/api/play/settle", {

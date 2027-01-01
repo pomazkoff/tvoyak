@@ -125,6 +125,11 @@ async function bump(
   roomId: string,
   patch: Record<string, unknown>,
 ): Promise<void> {
+  const rpc = await db.rpc("bump_game_state", {
+    p_room_id: roomId,
+    p_patch: patch,
+  });
+  if (!rpc.error) return;
   const game = await loadGame(db, roomId);
   await db
     .from("game_states")
@@ -258,13 +263,25 @@ async function startRun(
   const kind = pickKind(players.length, last, rand);
   if (!kind) return false;
 
-  const consumed = await db
-    .from("questions")
-    .update({ status: "answered", cat_bag_skip: true })
-    .eq("id", questionId)
-    .eq("status", "hidden")
-    .select("id");
-  if (consumed.error || !consumed.data?.length) return false;
+  const claimed = await db.rpc("claim_hidden_cell", {
+    p_code: room.code,
+    p_question_id: questionId,
+    p_player_token: null,
+    p_host: true,
+    p_mark_answered: true,
+  });
+  if (claimed.error) {
+    const consumed = await db
+      .from("questions")
+      .update({ status: "answered", cat_bag_skip: true })
+      .eq("id", questionId)
+      .eq("status", "hidden")
+      .select("id");
+    if (consumed.error || !consumed.data?.length) return false;
+  } else {
+    const result = claimed.data as { ok?: boolean } | null;
+    if (!result?.ok) return false;
+  }
 
   const inserted = await db
     .from("cat_bag_runs")
@@ -351,7 +368,19 @@ export async function maybeStartCatBag(input: {
     return { started: false };
   }
 
-  if (!input.host) {
+  const locked = await db.rpc("claim_hidden_cell", {
+    p_code: input.code,
+    p_question_id: input.questionId,
+    p_player_token: input.playerToken ?? null,
+    p_host: input.host === true,
+    p_mark_answered: false,
+  });
+  if (!locked.error) {
+    const claim = locked.data as { ok?: boolean; error?: string } | null;
+    if (!claim?.ok) {
+      return { started: false, error: claim?.error ?? "bad_cell" };
+    }
+  } else if (!input.host) {
     if (!input.playerToken)
       return { started: false, error: "player_not_found" };
     const { data: secret } = await db
@@ -362,16 +391,25 @@ export async function maybeStartCatBag(input: {
     if (!secret || secret.player_id !== game.chooser_player_id) {
       return { started: false, error: "not_chooser" };
     }
-  }
-
-  const { data: cell } = await db
-    .from("questions")
-    .select("id, round, status")
-    .eq("id", input.questionId)
-    .eq("room_id", room.id)
-    .maybeSingle();
-  if (!cell || cell.status !== "hidden" || cell.round !== game.round) {
-    return { started: false, error: "bad_cell" };
+    const { data: cell } = await db
+      .from("questions")
+      .select("id, round, status")
+      .eq("id", input.questionId)
+      .eq("room_id", room.id)
+      .maybeSingle();
+    if (!cell || cell.status !== "hidden" || cell.round !== game.round) {
+      return { started: false, error: "bad_cell" };
+    }
+  } else {
+    const { data: cell } = await db
+      .from("questions")
+      .select("id, round, status")
+      .eq("id", input.questionId)
+      .eq("room_id", room.id)
+      .maybeSingle();
+    if (!cell || cell.status !== "hidden" || cell.round !== game.round) {
+      return { started: false, error: "bad_cell" };
+    }
   }
 
   const started = await startRun(db, room, game, input.questionId, players);

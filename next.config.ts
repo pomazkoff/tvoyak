@@ -5,12 +5,18 @@ function publicEnv(serverName: string, publicName: string): string {
 }
 
 // Прокси к Supabase через наш домен для тех, у кого режут *.supabase.co
-// (см. src/lib/supabase/mode.ts). Только публичные HTTP-API; realtime
-// (вебсокет) так не проходит — в режиме прокси экраны опрашивают базу.
+// (см. src/lib/supabase/mode.ts). HTTP API и realtime (в т.ч. websocket,
+// если его пропускает nginx перед приложением).
 const supabaseOrigin = publicEnv("SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL")
   .trim()
   .replace(/\/+$/, "");
-const SUPABASE_PROXY_APIS = ["rest", "auth", "storage", "functions"];
+const SUPABASE_PROXY_APIS = [
+  "rest",
+  "auth",
+  "storage",
+  "functions",
+  "realtime",
+];
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -39,6 +45,15 @@ const nextConfig: NextConfig = {
       destination: `${supabaseOrigin}/${api}/v1/:path*`,
     }));
   },
+  transpilePackages: [
+    "@supabase/supabase-js",
+    "@supabase/realtime-js",
+    "@supabase/postgrest-js",
+    "@supabase/auth-js",
+    "@supabase/storage-js",
+    "@supabase/functions-js",
+    "qrcode.react",
+  ],
   turbopack: {
     rules: {
       "*.css": {

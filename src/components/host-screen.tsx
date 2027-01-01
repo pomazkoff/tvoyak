@@ -55,6 +55,7 @@ import {
   type GameRow,
   type MatchState,
 } from "@/components/game/use-match";
+import { SyncBanner } from "@/components/game/sync-banner";
 import { Logo } from "@/components/marks";
 import { SeasonalLine } from "@/components/seasonal/seasonal-line";
 import { Panel, Shell } from "@/components/shell";
@@ -572,6 +573,7 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
   if (match.game.phase === "lobby") {
     return (
       <>
+        <SyncBanner on={match.reconnecting} />
         <MusicToggle credits />
         <Lobby
           code={normalized}
@@ -614,6 +616,7 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
 
   return (
     <>
+      <SyncBanner on={match.reconnecting} />
       {ownsRoom ? (
         <TvPairCard roomCode={normalized} origin={origin} variant="slim" />
       ) : null}

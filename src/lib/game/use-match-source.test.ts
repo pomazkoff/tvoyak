@@ -18,4 +18,10 @@ describe("синхронизация партии", () => {
     expect(source).toContain("createDebounced");
     expect(source).toContain("matchTablesForRoom");
   });
+
+  it("не блокируется зависшим refresh и слушает смену клиента", () => {
+    expect(source).toContain("createRefreshGate");
+    expect(source).toContain("applyGamePreview");
+    expect(source).toContain("onBrowserSupabaseChange");
+  });
 });

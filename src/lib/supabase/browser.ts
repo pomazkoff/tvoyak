@@ -10,6 +10,10 @@ import {
   toProxyUrl,
   type SupabaseMode,
 } from "@/lib/supabase/mode";
+import {
+  fetchWithTimeout,
+  requestMethod,
+} from "@/lib/supabase/timeout-fetch";
 
 let client: SupabaseClient | null = null;
 let clientUrl: string | null = null;
@@ -17,6 +21,19 @@ let modePromise: Promise<SupabaseMode> | null = null;
 let currentMode: SupabaseMode | null = null;
 let manual = false;
 let reprobe: Promise<void> | null = null;
+const clientListeners = new Set<() => void>();
+
+function notifyClientListeners(): void {
+  for (const listener of clientListeners) listener();
+}
+
+/** Смена клиента после перехода direct → proxy: экраны переподписывают realtime. */
+export function onBrowserSupabaseChange(listener: () => void): () => void {
+  clientListeners.add(listener);
+  return () => {
+    clientListeners.delete(listener);
+  };
+}
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(
@@ -110,16 +127,17 @@ export const supabaseFetch: typeof fetch = async (input, init) => {
   const mode = await getSupabaseMode();
   if (mode === "proxy") return proxyFetch(input, init);
   try {
-    return await fetch(input, init);
+    return await fetchWithTimeout(fetch, input, init);
   } catch (error) {
     // Прямой доступ пропал посреди партии (оператор начал резать) —
     // перепроверяем и дальше ходим через прокси. Повторяем сразу только
     // чтение: запись могла дойти до базы, её не дублируем.
-    if (manual || init?.signal?.aborted) throw error;
+    const aborted =
+      init?.signal?.aborted ||
+      (error instanceof DOMException && error.name === "AbortError");
+    if (manual || aborted) throw error;
     await recheckDirect();
-    const method = (
-      init?.method ?? (input instanceof Request ? input.method : "GET")
-    ).toUpperCase();
+    const method = requestMethod(input, init);
     if (currentMode === "proxy" && (method === "GET" || method === "HEAD"))
       return proxyFetch(input, init);
     throw error;
@@ -133,10 +151,18 @@ function proxyFetch(
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   const origin = window.location.origin;
   if (typeof input === "string" || input instanceof URL) {
-    return fetch(toProxyUrl(String(input), base, origin), init);
+    return fetchWithTimeout(
+      fetch,
+      toProxyUrl(String(input), base, origin),
+      init,
+    );
   }
   const target = toProxyUrl(input.url, base, origin);
-  return fetch(target === input.url ? input : new Request(target, input), init);
+  return fetchWithTimeout(
+    fetch,
+    target === input.url ? input : new Request(target, input),
+    init,
+  );
 }
 
 function recheckDirect(): Promise<void> {
@@ -150,6 +176,7 @@ function recheckDirect(): Promise<void> {
       writeStorage(() => sessionStorage, MODE_SESSION_KEY, "proxy");
       client = null;
       clientUrl = null;
+      notifyClientListeners();
     })
     .finally(() => {
       // Следующую перепроверку разрешаем не раньше чем через 10 с.
@@ -168,6 +195,7 @@ export function getBrowserSupabase(): SupabaseClient {
   }
   if (client && clientUrl === url) return client;
 
+  const previous = clientUrl;
   client = createClient(url, key, {
     auth: {
       persistSession: false,
@@ -176,5 +204,6 @@ export function getBrowserSupabase(): SupabaseClient {
     global: { fetch: supabaseFetch },
   });
   clientUrl = url;
+  if (previous && previous !== url) notifyClientListeners();
   return client;
 }

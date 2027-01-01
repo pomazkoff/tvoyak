@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { fetchWithTimeout, timeoutForRequest } from "./timeout-fetch";
+
+describe("тайм-аут запросов", () => {
+  it("чтение короче записи", () => {
+    expect(timeoutForRequest("https://x", { method: "GET" })).toBe(2500);
+    expect(timeoutForRequest("https://x", { method: "POST" })).toBe(8000);
+  });
+
+  it("обрывает зависший fetch через AbortController", async () => {
+    const started = Date.now();
+    await expect(
+      fetchWithTimeout(
+        (_input, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("aborted", "AbortError")),
+            );
+          }),
+        "https://example.test",
+        undefined,
+        40,
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+});

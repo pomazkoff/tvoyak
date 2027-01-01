@@ -14,10 +14,16 @@ import {
   isSchemaError,
   matchTablesForRoom,
 } from "@/lib/game/match-sync";
+import {
+  MATCH_LAG_MS,
+  createRefreshGate,
+  parseGamePayload,
+} from "@/lib/game/match-refresh";
 import { normalizeRoomCode } from "@/lib/rooms/codes";
 import {
   getBrowserSupabase,
   isSupabaseConfigured,
+  onBrowserSupabaseChange,
 } from "@/lib/supabase/browser";
 import {
   MATCH_DEBOUNCE_MS,
@@ -113,20 +119,62 @@ export function useMatch(code: string): MatchState {
     let channel: { unsubscribe?: () => void } | null = null;
     let supabase = getBrowserSupabase();
     let roomId: string | null = null;
+    let lastRoom: RoomRow | null = null;
+    let roomSelect: string | null = null;
+    let roomsDirty = true;
     let requested = 0;
     let applied = 0;
     let shownVersion = -1;
+    let snapshotVersion = -1;
+    let knownVersion = -1;
+    let lagSince: number | null = null;
     let ready = false;
     let lastFingerprint = "";
     let live = false;
-    let inFlight = false;
-    let queued = false;
+    const gate = createRefreshGate();
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let lagTimer: ReturnType<typeof setTimeout> | undefined;
     let snapshotRpc: boolean | null = null;
 
     function markReconnect(on: boolean) {
       setState((prev) =>
         prev.status === "ready" ? { ...prev, reconnecting: on } : prev,
+      );
+    }
+
+    function noteKnownVersion(version: number) {
+      if (version > knownVersion) knownVersion = version;
+      if (knownVersion > snapshotVersion) {
+        if (lagSince === null) lagSince = Date.now();
+        if (!lagTimer) {
+          lagTimer = setTimeout(() => {
+            lagTimer = undefined;
+            if (!cancelled && knownVersion > snapshotVersion) markReconnect(true);
+          }, MATCH_LAG_MS);
+        }
+      } else {
+        lagSince = null;
+        if (lagTimer) {
+          clearTimeout(lagTimer);
+          lagTimer = undefined;
+        }
+      }
+    }
+
+    function applyGamePreview(raw: unknown) {
+      const game = parseGamePayload(raw);
+      if (!game || game.version < shownVersion) return;
+      noteKnownVersion(game.version);
+      if (!ready) return;
+      shownVersion = Math.max(shownVersion, game.version);
+      setState((prev) =>
+        prev.status === "ready"
+          ? {
+              ...prev,
+              game: { ...prev.game, ...game },
+              reconnecting: knownVersion > snapshotVersion,
+            }
+          : prev,
       );
     }
 
@@ -139,21 +187,30 @@ export function useMatch(code: string): MatchState {
     }
 
     async function readRoom(): Promise<RoomRow | null | "error"> {
+      if (!roomsDirty && lastRoom) return lastRoom;
       const selects = [
+        roomSelect,
         `${roomColumns}, cat_bag, heist_mode, villain, ${roomTogetherColumns}`,
         `${roomColumns}, cat_bag, heist_mode, ${roomTogetherColumns}`,
         `${roomColumns}, cat_bag, ${roomTogetherColumns}`,
         `${roomColumns}, heist_mode, ${roomTogetherColumns}`,
         `${roomColumns}, ${roomTogetherColumns}`,
         roomColumns,
-      ];
+      ].filter((columns, index, all): columns is string =>
+        Boolean(columns && all.indexOf(columns) === index),
+      );
       for (const columns of selects) {
         const result = await supabase
           .from("rooms")
           .select(columns)
           .eq("code", normalized)
           .maybeSingle();
-        if (!result.error) return (result.data as RoomRow | null) ?? null;
+        if (!result.error) {
+          roomSelect = columns;
+          lastRoom = (result.data as RoomRow | null) ?? null;
+          roomsDirty = false;
+          return lastRoom;
+        }
         if (!isSchemaError(result.error)) return "error";
       }
       return "error";
@@ -163,6 +220,7 @@ export function useMatch(code: string): MatchState {
       const wantCat = room.cat_bag === true;
       const wantHeist = Boolean(room.heist_mode && room.heist_mode !== "off");
       const wantVillain = room.villain === true;
+      const wantSurprises = room.surprises === true;
       const [
         playersResult,
         gameResult,
@@ -195,19 +253,23 @@ export function useMatch(code: string): MatchState {
           .from("buzzes")
           .select("question_id, player_id")
           .eq("room_id", room.id),
-        supabase
-          .from("room_surprises")
-          .select(
-            "id, question_id, round, opener_player_id, effect, status, outcome, created_at",
-          )
-          .eq("room_id", room.id)
-          .order("created_at", { ascending: true }),
-        supabase
-          .from("room_effects")
-          .select("id, player_id, effect, question_id, status")
-          .eq("room_id", room.id)
-          .eq("status", "active")
-          .order("created_at", { ascending: true }),
+        wantSurprises
+          ? supabase
+              .from("room_surprises")
+              .select(
+                "id, question_id, round, opener_player_id, effect, status, outcome, created_at",
+              )
+              .eq("room_id", room.id)
+              .order("created_at", { ascending: true })
+          : Promise.resolve({ data: [], error: null }),
+        wantSurprises
+          ? supabase
+              .from("room_effects")
+              .select("id, player_id, effect, question_id, status")
+              .eq("room_id", room.id)
+              .eq("status", "active")
+              .order("created_at", { ascending: true })
+          : Promise.resolve({ data: [], error: null }),
         wantCat
           ? supabase
               .from("cat_bag_runs")
@@ -329,11 +391,8 @@ export function useMatch(code: string): MatchState {
     }
 
     async function refresh() {
-      if (inFlight) {
-        queued = true;
-        return;
-      }
-      inFlight = true;
+      const gateTicket = gate.begin();
+      if (gateTicket === null) return;
       const ticket = ++requested;
       try {
         const snapshot = await loadSnapshot();
@@ -359,22 +418,24 @@ export function useMatch(code: string): MatchState {
         if (snapshot.game.version < shownVersion) return;
         applied = ticket;
         shownVersion = snapshot.game.version;
+        snapshotVersion = snapshot.game.version;
+        noteKnownVersion(snapshot.game.version);
         ready = true;
+        lastRoom = snapshot.room;
         const fingerprint = JSON.stringify(snapshot);
+        const lagging = knownVersion > snapshotVersion;
         if (fingerprint !== lastFingerprint) {
           lastFingerprint = fingerprint;
-          setState({ status: "ready", reconnecting: false, ...snapshot });
+          setState({ status: "ready", reconnecting: lagging, ...snapshot });
         } else {
-          markReconnect(false);
+          markReconnect(lagging);
         }
         if (!roomId) {
           roomId = snapshot.room.id;
           subscribe(snapshot.room);
         }
       } finally {
-        inFlight = false;
-        if (queued && !cancelled) {
-          queued = false;
+        if (gate.end(gateTicket) && !cancelled) {
           void refresh().catch(() => undefined);
         }
       }
@@ -396,7 +457,10 @@ export function useMatch(code: string): MatchState {
             table,
             filter: `room_id=eq.${room.id}`,
           },
-          onChange,
+          (payload) => {
+            if (table === "game_states") applyGamePreview(payload.new);
+            onChange();
+          },
         );
       }
       nextChannel.on(
@@ -407,12 +471,15 @@ export function useMatch(code: string): MatchState {
           table: "rooms",
           filter: `id=eq.${room.id}`,
         },
-        onChange,
+        () => {
+          roomsDirty = true;
+          onChange();
+        },
       );
       nextChannel.subscribe((status) => {
         live = status === "SUBSCRIBED";
         if (live) {
-          markReconnect(false);
+          if (knownVersion <= shownVersion) markReconnect(false);
           onChange();
         } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
           live = false;
@@ -423,7 +490,28 @@ export function useMatch(code: string): MatchState {
       else channel = nextChannel;
     }
 
+    let switching = false;
+    function resubscribe() {
+      if (switching) return;
+      switching = true;
+      try {
+        supabase = getBrowserSupabase();
+        if (channel) {
+          void supabase.removeChannel(channel as never);
+          channel = null;
+        }
+        roomsDirty = true;
+        if (lastRoom) subscribe(lastRoom);
+        void refresh().catch(() => undefined);
+      } finally {
+        switching = false;
+      }
+    }
+
     reloadRef.current = refresh;
+    const stopClientWatch = onBrowserSupabaseChange(() => {
+      if (!cancelled) resubscribe();
+    });
     void import("@/lib/supabase/browser")
       .then(({ getSupabaseMode }) => getSupabaseMode())
       .then(() => {
@@ -440,7 +528,26 @@ export function useMatch(code: string): MatchState {
           if (cancelled) return;
           if (!polling || Date.now() - polling > POLL_STUCK_MS) {
             polling = Date.now();
-            void refresh()
+            void (async () => {
+              if (live && ready && roomId && shownVersion >= 0) {
+                const probe = await supabase
+                  .from("game_states")
+                  .select("version")
+                  .eq("room_id", roomId)
+                  .maybeSingle();
+                const version = probe.data?.version;
+                if (
+                  !probe.error &&
+                  typeof version === "number" &&
+                  version <= snapshotVersion &&
+                  knownVersion <= snapshotVersion
+                ) {
+                  return;
+                }
+                if (typeof version === "number") noteKnownVersion(version);
+              }
+              await refresh();
+            })()
               .catch(() => undefined)
               .finally(() => {
                 polling = 0;
@@ -464,9 +571,11 @@ export function useMatch(code: string): MatchState {
 
     return () => {
       cancelled = true;
+      stopClientWatch();
       debounced.cancel();
       if (poll) clearTimeout(poll);
       if (retryTimer) clearTimeout(retryTimer);
+      if (lagTimer) clearTimeout(lagTimer);
       window.removeEventListener(MATCH_RELOAD_EVENT, onRequest);
       window.removeEventListener("focus", onRequest);
       window.removeEventListener("online", onRequest);

@@ -1,0 +1,22 @@
+{
+  "music": {
+    "pack": "8824a4b5-4962-4c43-8776-30b753119cb7",
+    "total": 5,
+    "accepted": 4
+  },
+  "video": {
+    "pack": "80ea7747-4dc3-47c6-a0ff-df72b639cd65",
+    "total": 5,
+    "accepted": 4
+  },
+  "trends": {
+    "pack": "2ce3d950-7b34-44d0-b41e-e262c16839a1",
+    "total": 26,
+    "accepted": 20
+  },
+  "newcats": {
+    "pack": "6cdb9414-d8af-44fe-993e-574029ccac50",
+    "total": 35,
+    "accepted": 32
+  }
+}

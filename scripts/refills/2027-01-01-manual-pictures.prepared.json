@@ -1,0 +1,593 @@
+{
+ "rebus": [
+  {
+   "category": "Ребусы",
+   "prompt": "Ребус № 225. Слово из 7 букв.",
+   "answer": "Рыболов",
+   "variants": [],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "rebus",
+   "picture_spec": {
+    "parts": [
+     {
+      "t": "pic",
+      "emoji": "🐟",
+      "word": "рыба",
+      "cutEnd": 1
+     },
+     {
+      "t": "txt",
+      "text": "ОЛОВ"
+     }
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Ребусы",
+   "prompt": "Ребус № 226. Слово из 9 букв.",
+   "answer": "Звездолёт",
+   "variants": [],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "rebus",
+   "picture_spec": {
+    "parts": [
+     {
+      "t": "pic",
+      "emoji": "⭐",
+      "word": "звезда",
+      "cutEnd": 1
+     },
+     {
+      "t": "txt",
+      "text": "ОЛЁТ"
+     }
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Ребусы",
+   "prompt": "Ребус № 227. Слово из 6 букв.",
+   "answer": "Козлик",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "rebus",
+   "picture_spec": {
+    "parts": [
+     {
+      "t": "pic",
+      "emoji": "🐐",
+      "word": "коза",
+      "cutEnd": 1
+     },
+     {
+      "t": "txt",
+      "text": "ЛИК"
+     }
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Ребусы",
+   "prompt": "Ребус № 228. Слово из 6 букв.",
+   "answer": "Овечка",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "rebus",
+   "picture_spec": {
+    "parts": [
+     {
+      "t": "pic",
+      "emoji": "🐑",
+      "word": "овца",
+      "cutEnd": 2
+     },
+     {
+      "t": "txt",
+      "text": "ЕЧКА"
+     }
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  }
+ ],
+ "emoji": [
+  {
+   "category": "Эмодзи-шифр",
+   "prompt": "Эмодзи-шифр № 151: роман или фильм.",
+   "answer": "Три мушкетёра",
+   "variants": [
+    "The Three Musketeers"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "emoji",
+   "picture_spec": {
+    "lines": [
+     [
+      "3️⃣",
+      "🤺",
+      "⚔️"
+     ],
+     [
+      "🎩",
+      "🐎",
+      "💎"
+     ]
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Эмодзи-шифр",
+   "prompt": "Эмодзи-шифр № 152: стихотворная сказка.",
+   "answer": "Мойдодыр",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "emoji",
+   "picture_spec": {
+    "lines": [
+     [
+      "🚰",
+      "🧼",
+      "🪥"
+     ],
+     [
+      "😡",
+      "🧺",
+      "👦"
+     ]
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Эмодзи-шифр",
+   "prompt": "Эмодзи-шифр № 153: фильм.",
+   "answer": "Рокки",
+   "variants": [
+    "Rocky",
+    "Рокки Бальбоа"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "emoji",
+   "picture_spec": {
+    "lines": [
+     [
+      "🥊",
+      "🏆",
+      "🏃"
+     ],
+     [
+      "🥚",
+      "🪜",
+      "🗽"
+     ]
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Эмодзи-шифр",
+   "prompt": "Эмодзи-шифр № 154: легендарный герой.",
+   "answer": "Робин Гуд",
+   "variants": [
+    "Robin Hood"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "emoji",
+   "picture_spec": {
+    "lines": [
+     [
+      "🏹",
+      "🟢",
+      "🌲"
+     ],
+     [
+      "💰",
+      "👑",
+      "🦌"
+     ]
+    ]
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  }
+ ],
+ "hidden": [
+  {
+   "category": "Найди лишнее",
+   "prompt": "Найди лишнее № 176: что здесь лишнее?",
+   "answer": "Ложка",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "hidden",
+   "picture_spec": {
+    "base": "🍴",
+    "odd": "🥄",
+    "cols": 8,
+    "rows": 5,
+    "seed": 270176
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Найди лишнее",
+   "prompt": "Найди лишнее № 177: что здесь лишнее?",
+   "answer": "Сапог",
+   "variants": [
+    "Сапоги"
+   ],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "hidden",
+   "picture_spec": {
+    "base": "👟",
+    "odd": "👢",
+    "cols": 8,
+    "rows": 5,
+    "seed": 270177
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Найди лишнее",
+   "prompt": "Найди лишнее № 178: что здесь лишнее?",
+   "answer": "Труба",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "hidden",
+   "picture_spec": {
+    "base": "🎹",
+    "odd": "🎺",
+    "cols": 8,
+    "rows": 5,
+    "seed": 270178
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  },
+  {
+   "category": "Найди лишнее",
+   "prompt": "Найди лишнее № 179: что здесь лишнее?",
+   "answer": "Палатка",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "hidden",
+   "picture_spec": {
+    "base": "🏠",
+    "odd": "⛺",
+    "cols": 8,
+    "rows": 5,
+    "seed": 270179
+   },
+   "image_url": null,
+   "reveal_seconds": null,
+   "image_credit": null,
+   "image_license": null,
+   "image_page": null
+  }
+ ],
+ "fragment": [
+  {
+   "category": "По фрагменту",
+   "prompt": "По фрагменту № 87: достопримечательность.",
+   "answer": "Хава-Махал",
+   "variants": [
+    "Дворец ветров",
+    "Hawa Mahal"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "fragment",
+   "picture_spec": {
+    "mode": "tiles",
+    "cols": 4,
+    "rows": 3,
+    "seed": 270087
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/East_facade_Hawa_Mahal_Jaipur_from_ground_level_(July_2022)_-_img_01.jpg?width=960",
+   "reveal_seconds": 20,
+   "image_credit": "Chainwit. · CC BY-SA 4.0 · Wikimedia Commons",
+   "image_license": "CC BY-SA 4.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:East_facade_Hawa_Mahal_Jaipur_from_ground_level_(July_2022)_-_img_01.jpg"
+  },
+  {
+   "category": "По фрагменту",
+   "prompt": "По фрагменту № 88: скульптура.",
+   "answer": "Венера Милосская",
+   "variants": [
+    "Venus de Milo"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "fragment",
+   "picture_spec": {
+    "mode": "tiles",
+    "cols": 4,
+    "rows": 3,
+    "seed": 270088
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/V%C3%A9nus_de_Milo_-_Mus%C3%A9e_du_Louvre_AGER_LL_299_%3B_N_527_%3B_Ma_399.jpg?width=960",
+   "reveal_seconds": 20,
+   "image_credit": "Shonagon · CC0 · Wikimedia Commons",
+   "image_license": "CC0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:V%C3%A9nus_de_Milo_-_Mus%C3%A9e_du_Louvre_AGER_LL_299_%3B_N_527_%3B_Ma_399.jpg"
+  },
+  {
+   "category": "По фрагменту",
+   "prompt": "По фрагменту № 89: небоскрёб.",
+   "answer": "Крайслер-билдинг",
+   "variants": [
+    "Здание Крайслера",
+    "Chrysler Building"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "fragment",
+   "picture_spec": {
+    "mode": "tiles",
+    "cols": 4,
+    "rows": 3,
+    "seed": 270089
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Chrysler_Building_by_David_Shankbone_Retouched.jpg?width=960",
+   "reveal_seconds": 20,
+   "image_credit": "w:User:Overand derivative work: Overand (talk) · Public domain · Wikimedia Commons",
+   "image_license": "Public domain",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Chrysler_Building_by_David_Shankbone_Retouched.jpg"
+  },
+  {
+   "category": "По фрагменту",
+   "prompt": "По фрагменту № 90: достопримечательность.",
+   "answer": "Храм Неба",
+   "variants": [
+    "Temple of Heaven"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "fragment",
+   "picture_spec": {
+    "mode": "tiles",
+    "cols": 4,
+    "rows": 3,
+    "seed": 270090
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Temple_of_Heaven_20160323_01.jpg?width=960",
+   "reveal_seconds": 20,
+   "image_credit": "Shujianyang · CC BY-SA 4.0 · Wikimedia Commons",
+   "image_license": "CC BY-SA 4.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Temple_of_Heaven_20160323_01.jpg"
+  }
+ ],
+ "blur": [
+  {
+   "category": "Размытое фото",
+   "prompt": "Размытое фото № 91: предмет.",
+   "answer": "Песочные часы",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "blur",
+   "picture_spec": {
+    "effect": "blur"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Wooden_hourglass_3.jpg?width=960",
+   "reveal_seconds": 18,
+   "image_credit": "User:S Sepp · CC BY-SA 3.0 · Wikimedia Commons",
+   "image_license": "CC BY-SA 3.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Wooden_hourglass_3.jpg"
+  },
+  {
+   "category": "Размытое фото",
+   "prompt": "Размытое фото № 92: музыкальный инструмент.",
+   "answer": "Арфа",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "blur",
+   "picture_spec": {
+    "effect": "blur"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/A_musical_instrument._A_harp.jpg?width=960",
+   "reveal_seconds": 18,
+   "image_credit": "Eacquahdennis · CC BY 4.0 · Wikimedia Commons",
+   "image_license": "CC BY 4.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:A_musical_instrument._A_harp.jpg"
+  },
+  {
+   "category": "Размытое фото",
+   "prompt": "Размытое фото № 93: птица.",
+   "answer": "Удод",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "blur",
+   "picture_spec": {
+    "effect": "blur"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Upupa_epops_3_Luc_Viatour.jpg?width=960",
+   "reveal_seconds": 18,
+   "image_credit": "Luc Viatour · CC BY-SA 3.0 · Wikimedia Commons",
+   "image_license": "CC BY-SA 3.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Upupa_epops_3_Luc_Viatour.jpg"
+  },
+  {
+   "category": "Размытое фото",
+   "prompt": "Размытое фото № 94: птица.",
+   "answer": "Тупик",
+   "variants": [],
+   "value": 200,
+   "kind": "image",
+   "curtain": false,
+   "picture": "blur",
+   "picture_spec": {
+    "effect": "blur"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Puffin_(Fratercula_arctica).jpg?width=960",
+   "reveal_seconds": 18,
+   "image_credit": "Charles J. Sharp · CC BY-SA 4.0 · Wikimedia Commons",
+   "image_license": "CC BY-SA 4.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Puffin_(Fratercula_arctica).jpg"
+  }
+ ],
+ "logo": [
+  {
+   "category": "Логотипы",
+   "prompt": "Логотип № 125: платформа для разработки.",
+   "answer": "GitLab",
+   "variants": [
+    "Гитлаб"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "logo",
+   "picture_spec": {
+    "effect": "blur",
+    "background": "#ffffff"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/GitLab_icon.svg?width=960",
+   "reveal_seconds": 12,
+   "image_credit": "292Jacob · CC BY-SA 4.0 · Wikimedia Commons",
+   "image_license": "CC BY-SA 4.0",
+   "image_page": "https://commons.wikimedia.org/wiki/File:GitLab_icon.svg"
+  },
+  {
+   "category": "Логотипы",
+   "prompt": "Логотип № 126: видеоигры.",
+   "answer": "Ubisoft",
+   "variants": [
+    "Юбисофт"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "logo",
+   "picture_spec": {
+    "effect": "blur",
+    "background": "#ffffff"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Ubisoft_logo.svg?width=960",
+   "reveal_seconds": 12,
+   "image_credit": "Ubisoft · Public domain · Wikimedia Commons",
+   "image_license": "Public domain",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Ubisoft_logo.svg"
+  },
+  {
+   "category": "Логотипы",
+   "prompt": "Логотип № 127: видеоигры.",
+   "answer": "Atari",
+   "variants": [
+    "Атари"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "logo",
+   "picture_spec": {
+    "effect": "blur",
+    "background": "#ffffff"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Atari_logo.svg?width=960",
+   "reveal_seconds": 12,
+   "image_credit": "Atari · Public domain · Wikimedia Commons",
+   "image_license": "Public domain",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Atari_logo.svg"
+  },
+  {
+   "category": "Логотипы",
+   "prompt": "Логотип № 128: автомобильная марка.",
+   "answer": "Volvo",
+   "variants": [
+    "Вольво"
+   ],
+   "value": 300,
+   "kind": "image",
+   "curtain": false,
+   "picture": "logo",
+   "picture_spec": {
+    "effect": "blur",
+    "background": "#ffffff"
+   },
+   "image_url": "https://commons.wikimedia.org/wiki/Special:FilePath/Volvo-Iron-Mark-Black.svg?width=960",
+   "reveal_seconds": 12,
+   "image_credit": "Volvo Group · Public domain · Wikimedia Commons",
+   "image_license": "Public domain",
+   "image_page": "https://commons.wikimedia.org/wiki/File:Volvo-Iron-Mark-Black.svg"
+  }
+ ]
+}

@@ -2,13 +2,8 @@
 
 import { YM_EVENTS, track, utmForApi } from "@/lib/analytics";
 import { vkGoal } from "@/lib/analytics/vk-pixel";
-import { useRouter } from "next/navigation";
-import {
-  useEffect,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
 import { useBackgroundMusic } from "@/components/game/background-music";
 import { armSpeechUnlock } from "@/components/game/speech";
 import { MusicToggle } from "@/components/game/music-toggle";
@@ -28,25 +23,41 @@ import { normalizeRoomCode } from "@/lib/rooms/codes";
 import { messageFor, themeBoardMessage } from "@/lib/rooms/messages";
 import { companyId } from "@/lib/rooms/company";
 import { hostPath } from "@/lib/rooms/host-link";
+import {
+  hrefWithoutPrivatePack,
+  privatePackFromSearch,
+} from "@/lib/private-packs/home-query";
 import { clearPickedThemes, savePickedThemes } from "@/lib/rooms/picked-themes";
 import { saveHostSecret } from "@/lib/rooms/storage";
 import type { HostMode, PlayMode } from "@/lib/supabase/types";
 
-function subscribeNoop() {
-  return () => undefined;
+/** Читает `?pack=` — страница оборачивает этот вход в Suspense. */
+export function HomeScreenFromUrl() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const pack = privatePackFromSearch(searchParams);
+
+  return (
+    <HomeScreen
+      pack={pack}
+      onClearPack={() => {
+        router.replace(hrefWithoutPrivatePack("/", searchParams.toString()), {
+          scroll: false,
+        });
+      }}
+    />
+  );
 }
 
-function packFromSearch() {
-  try {
-    return (
-      new URLSearchParams(window.location.search).get("pack")?.trim() ?? ""
-    );
-  } catch {
-    return "";
-  }
-}
-
-export function HomeScreen() {
+export function HomeScreen({
+  pack = "",
+  urlReady = true,
+  onClearPack,
+}: {
+  pack?: string;
+  urlReady?: boolean;
+  onClearPack?: () => void;
+} = {}) {
   const router = useRouter();
   const [hostMode, setHostMode] = useState<HostMode>("human");
   const [playMode, setPlayMode] = useState<PlayMode>("versus");
@@ -56,9 +67,7 @@ export function HomeScreen() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const urlPack = useSyncExternalStore(subscribeNoop, packFromSearch, () => "");
-  const [packDraft, setPackDraft] = useState<string | null>(null);
-  const privatePack = packDraft ?? urlPack;
+  const privatePack = pack.trim();
   const normalizedCode = normalizeRoomCode(code);
   // Тихий фон и на главной: браузер включит его с первого клика или
   // клавиши, а после «Создать комнату» музыка продолжится на экране ведущего.
@@ -91,7 +100,7 @@ export function HomeScreen() {
           villain,
           companyId: companyId(safeStorage()) ?? undefined,
           utm: utmForApi(),
-          ...(privatePack.trim()
+          ...(privatePack
             ? { privatePack: privatePack.trim() }
             : categories
               ? { categories }
@@ -260,32 +269,23 @@ export function HomeScreen() {
                 {error}
               </p>
             ) : null}
-            <details className="mt-4" open={Boolean(privatePack.trim())}>
-              <summary className="cursor-pointer text-sm font-semibold">
-                Приватный пак
-              </summary>
-              <label
-                className="mt-2 block text-sm text-muted"
-                htmlFor="private-pack"
-              >
-                Код пака. Поле соберётся только из его вопросов, в общий банк
-                они не попадут.
-              </label>
-              <input
-                id="private-pack"
-                className="mt-2 w-full"
-                value={privatePack}
-                onChange={(event) => setPackDraft(event.target.value)}
-                placeholder="party-3012"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-              />
-            </details>
+            {privatePack ? (
+              <p className="home-pack-note mt-4 text-sm text-muted">
+                Приватный пак: {privatePack}{" "}
+                <button
+                  type="button"
+                  className="home-pack-clear"
+                  onClick={onClearPack}
+                  aria-label="Убрать приватный пак"
+                >
+                  убрать
+                </button>
+              </p>
+            ) : null}
             <button
               type="button"
               onClick={() => void createRoom()}
-              disabled={pending}
+              disabled={pending || !urlReady}
               className="action mt-4 w-full"
             >
               {pending && !picking ? "Создаём…" : "Создать комнату — бесплатно"}
@@ -293,7 +293,7 @@ export function HomeScreen() {
             <button
               type="button"
               className="theme-open"
-              disabled={pending || Boolean(privatePack.trim())}
+              disabled={pending || !urlReady || Boolean(privatePack)}
               onClick={() => {
                 setError(null);
                 setPicking(true);

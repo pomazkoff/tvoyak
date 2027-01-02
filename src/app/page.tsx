@@ -1,7 +1,8 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { HomeInfo } from "@/components/home-info";
-import { HomeScreen } from "@/components/home-screen";
+import { HomeScreen, HomeScreenFromUrl } from "@/components/home-screen";
 import { LegalFooter } from "@/components/legal-footer";
 import {
   HOME_FAQ,
@@ -70,7 +71,9 @@ export default function HomePage() {
       <nav className="home-nav" aria-label="Разделы сайта">
         <Link href="/tarify">Тарифы и цены</Link>
       </nav>
-      <HomeScreen />
+      <Suspense fallback={<HomeScreen urlReady={false} />}>
+        <HomeScreenFromUrl />
+      </Suspense>
       <HomeInfo />
       <LegalFooter className="legal-footer-clear" />
       <script

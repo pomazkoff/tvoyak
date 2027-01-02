@@ -1035,6 +1035,16 @@ label {
   margin-top: 1.5rem;
 }
 
+.home-pack-clear {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* Второй лист лежит под первым со сдвигом вправо и прихвачен скотчем —
    без нахлёста на кнопку. */
 .home-ticket {

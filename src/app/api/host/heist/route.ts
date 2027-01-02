@@ -1,7 +1,8 @@
-import { parseHeistMode } from "@/lib/game/heist";
+import { isHeistFeatureEnabled, parseHeistMode } from "@/lib/game/heist";
 import {
   heistHostAction,
   setHeistMode,
+  silenceDisabledHeist,
   startHeistIfNeeded,
 } from "@/lib/game/heist-server";
 
@@ -42,8 +43,18 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
+      if (!isHeistFeatureEnabled() && mode !== "off") {
+        return Response.json(
+          { ok: false, error: "bad_heist_mode" },
+          { status: 400 },
+        );
+      }
       const result = await setHeistMode(body.code, credentials, mode);
       return Response.json(result, { status: result.ok === false ? 400 : 200 });
+    }
+    if (!isHeistFeatureEnabled()) {
+      await silenceDisabledHeist(body.code);
+      return Response.json({ ok: true, skipped: true });
     }
     if (body.action === "ensure") {
       const started = await startHeistIfNeeded(body.code);

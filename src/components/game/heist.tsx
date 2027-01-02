@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { secondsLeft } from "@/components/game/use-match";
 import {
+  isHeistFeatureEnabled,
   isHeistPhase,
   type HeistMode,
   type HeistPlayerView,
@@ -15,7 +16,7 @@ import { Panel } from "@/components/shell";
 export type { HeistPublic };
 
 export function isHeistMatch(phase: string): boolean {
-  return isHeistPhase(phase);
+  return isHeistFeatureEnabled() && isHeistPhase(phase);
 }
 
 async function postHeist(

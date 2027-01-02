@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  HEIST_ENABLED,
   HEIST_LOCK_COUNT,
   HEIST_MAX_STRIKES,
   HEIST_PENALTY_SECONDS,
@@ -9,7 +10,9 @@ import {
   codesMatch,
   createHeistState,
   dealPieces,
+  effectiveHeistMode,
   finishChoice,
+  isHeistFeatureEnabled,
   isHeistQuestion,
   leaveWithLoot,
   pickHeistQuestions,
@@ -162,6 +165,31 @@ function revealAll(state: ReturnType<typeof started>) {
   }
   return next;
 }
+
+describe("ограбление: флаг", () => {
+  afterAll(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("по умолчанию выключен и любой режим комнаты читается как off", () => {
+    vi.unstubAllEnvs();
+    expect(HEIST_ENABLED).toBe(false);
+    expect(isHeistFeatureEnabled()).toBe(false);
+    expect(effectiveHeistMode("final")).toBe("off");
+    expect(effectiveHeistMode("extra")).toBe("off");
+    expect(effectiveHeistMode("only")).toBe("off");
+    expect(effectiveHeistMode("off")).toBe("off");
+  });
+
+  it("включается только через NEXT_PUBLIC_HEIST_ENABLED=1", () => {
+    vi.stubEnv("NEXT_PUBLIC_HEIST_ENABLED", "1");
+    expect(isHeistFeatureEnabled()).toBe(true);
+    expect(effectiveHeistMode("final")).toBe("final");
+    vi.stubEnv("NEXT_PUBLIC_HEIST_ENABLED", "true");
+    expect(isHeistFeatureEnabled()).toBe(false);
+    expect(effectiveHeistMode("only")).toBe("off");
+  });
+});
 
 describe("ограбление: банк и код", () => {
   it("берёт только короткие текстовые ответы", () => {

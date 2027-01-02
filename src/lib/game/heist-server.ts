@@ -5,12 +5,14 @@ import {
   castVote,
   chooseTruthOrLie,
   createHeistState,
+  effectiveHeistMode,
   finishChoice,
   heistPhaseFor,
+  isHeistFeatureEnabled,
+  isHeistPhase,
   isHeistQuestion,
   leaveWithLoot,
   notifyHeistEvent,
-  parseHeistMode,
   payouts,
   pickHeistQuestions,
   playerHeistView,
@@ -148,6 +150,7 @@ async function persist(
   roomId: string,
   state: HeistState,
 ) {
+  if (!isHeistFeatureEnabled()) return;
   const pub = publicHeist(state);
   const { error: secretError } = await supabase.from("heist_secrets").upsert({
     room_id: roomId,
@@ -215,6 +218,37 @@ async function applyScores(
     .eq("room_id", roomId);
 }
 
+/**
+ * Пока флаг выключен, SQL всё ещё смотрит на rooms.heist_mode.
+ * Сбрасываем сохранённый режим, чтобы start/continue/apply_final
+ * не ставили заглушку сейфа. Если партия уже в фазе ограбления —
+ * закрываем её без экрана сейфа.
+ */
+export async function silenceDisabledHeist(code: string): Promise<void> {
+  if (isHeistFeatureEnabled()) return;
+  const loaded = await loadRoom(code);
+  if (!loaded) return;
+  if (loaded.room.heist_mode && loaded.room.heist_mode !== "off") {
+    await loaded.supabase
+      .from("rooms")
+      .update({ heist_mode: "off" })
+      .eq("id", loaded.room.id);
+  }
+  const game = await loadGame(loaded.supabase, loaded.room.id);
+  if (!game || !isHeistPhase(game.phase)) return;
+  await bumpGame(loaded.supabase, loaded.room.id, {
+    phase: "finished",
+    deadline: null,
+    revealed_answer: null,
+    current_question_id: null,
+    buzz_winner_player_id: null,
+  });
+  await loaded.supabase
+    .from("rooms")
+    .update({ status: "finished" })
+    .eq("id", loaded.room.id);
+}
+
 export async function setHeistMode(
   code: string,
   credentials: { hostSecret?: string; phoneToken?: string },
@@ -223,19 +257,25 @@ export async function setHeistMode(
   const auth = await requireHostOrPhone(code, credentials);
   if (!auth.ok) return fail(auth.error);
   if (auth.room.status !== "lobby") return fail("bad_phase");
+  if (!isHeistFeatureEnabled() && mode !== "off") return fail("bad_heist_mode");
+  const nextMode = isHeistFeatureEnabled() ? mode : "off";
   const { error } = await auth.supabase
     .from("rooms")
-    .update({ heist_mode: mode })
+    .update({ heist_mode: nextMode })
     .eq("id", auth.room.id)
     .eq("status", "lobby");
   if (error) return fail("heist_unavailable");
-  return { ok: true, heist_mode: mode };
+  return { ok: true, heist_mode: nextMode };
 }
 
 export async function startHeistIfNeeded(code: string): Promise<Ok | Fail> {
+  if (!isHeistFeatureEnabled()) {
+    await silenceDisabledHeist(code);
+    return { ok: true, skipped: true };
+  }
   const loaded = await loadRoom(code);
   if (!loaded) return fail("room_not_found");
-  const mode = parseHeistMode(loaded.room.heist_mode) ?? "off";
+  const mode = effectiveHeistMode(loaded.room.heist_mode);
   if (mode === "off") return { ok: true, skipped: true };
   const game = await loadGame(loaded.supabase, loaded.room.id);
   if (!game) return fail("room_not_found");
@@ -271,9 +311,13 @@ export async function beginHeist(
   code: string,
   mode?: HeistMode,
 ): Promise<Ok | Fail> {
+  if (!isHeistFeatureEnabled()) {
+    await silenceDisabledHeist(code);
+    return fail("bad_phase");
+  }
   const loaded = await loadRoom(code);
   if (!loaded) return fail("room_not_found");
-  const heistMode = mode ?? parseHeistMode(loaded.room.heist_mode) ?? "off";
+  const heistMode = mode ?? effectiveHeistMode(loaded.room.heist_mode);
   if (heistMode === "off") return fail("bad_phase");
   const existing = await loadSecrets(loaded.supabase, loaded.room.id);
   if (existing && existing.stage !== "setup") {
@@ -307,6 +351,10 @@ export async function beginHeist(
 }
 
 export async function ensureHeistReady(code: string): Promise<Ok | Fail> {
+  if (!isHeistFeatureEnabled()) {
+    await silenceDisabledHeist(code);
+    return { ok: true, skipped: true };
+  }
   const loaded = await loadRoom(code);
   if (!loaded) return fail("room_not_found");
   const game = await loadGame(loaded.supabase, loaded.room.id);
@@ -334,6 +382,10 @@ async function mutate(
   playerId: string | null,
   run: (state: HeistState) => HeistState,
 ): Promise<Ok | Fail> {
+  if (!isHeistFeatureEnabled()) {
+    await silenceDisabledHeist(code);
+    return { ok: true, skipped: true };
+  }
   const loaded = await loadRoom(code);
   if (!loaded) return fail("room_not_found");
   await ensureHeistReady(code);
@@ -364,6 +416,10 @@ export async function heistPlayerAction(input: {
   codeText?: unknown;
   targetId?: unknown;
 }): Promise<Ok | Fail> {
+  if (!isHeistFeatureEnabled()) {
+    await silenceDisabledHeist(input.code);
+    return { ok: true, skipped: true };
+  }
   if (input.action === "tick" || input.action === "view") {
     const auth = input.token
       ? await requirePlayer(input.code, input.token)
@@ -434,6 +490,10 @@ export async function heistHostAction(input: {
     phoneToken: input.phoneToken,
   });
   if (!auth.ok) return fail(auth.error);
+  if (!isHeistFeatureEnabled()) {
+    await silenceDisabledHeist(input.code);
+    return { ok: true, skipped: true };
+  }
   if (input.action === "ensure" || input.action === "tick") {
     return ensureHeistReady(input.code);
   }
@@ -450,6 +510,7 @@ export async function writeSetupPublic(
   roomId: string,
   mode: HeistMode,
 ): Promise<void> {
+  if (!isHeistFeatureEnabled()) return;
   const supabase = getServiceSupabase();
   await supabase.from("heist_public").upsert({
     room_id: roomId,

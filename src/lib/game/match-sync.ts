@@ -1,3 +1,5 @@
+import { isHeistFeatureEnabled } from "@/lib/game/heist";
+
 /** Разбор ошибок PostgREST и склейка частых обновлений партии. */
 
 export const SCHEMA_ERROR_CODES = new Set([
@@ -71,7 +73,7 @@ export function matchTablesForRoom(room: {
   if (room.cat_bag === true) {
     tables.push("cat_bag_runs", "cat_bag_strokes");
   }
-  if (room.heist_mode && room.heist_mode !== "off") {
+  if (isHeistFeatureEnabled() && room.heist_mode && room.heist_mode !== "off") {
     tables.push("heist_public");
   }
   if (room.villain === true) {

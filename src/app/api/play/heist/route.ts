@@ -1,4 +1,9 @@
-import { ensureHeistReady, heistPlayerAction } from "@/lib/game/heist-server";
+import { isHeistFeatureEnabled } from "@/lib/game/heist";
+import {
+  ensureHeistReady,
+  heistPlayerAction,
+  silenceDisabledHeist,
+} from "@/lib/game/heist-server";
 
 export async function POST(request: Request) {
   let body: {
@@ -16,6 +21,20 @@ export async function POST(request: Request) {
   }
   if (typeof body.code !== "string" || typeof body.action !== "string") {
     return Response.json({ error: "invalid_body" }, { status: 400 });
+  }
+
+  if (!isHeistFeatureEnabled()) {
+    try {
+      await silenceDisabledHeist(body.code);
+      return Response.json({ ok: true, skipped: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (message.includes("SUPABASE_URL")) {
+        return Response.json({ error: "not_configured" }, { status: 500 });
+      }
+      console.error("play_heist");
+      return Response.json({ error: "rpc_failed" }, { status: 502 });
+    }
   }
 
   try {

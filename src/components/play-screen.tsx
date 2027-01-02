@@ -14,6 +14,7 @@ import {
 import { FinaleLoop } from "@/components/game/finale-loop";
 import { TogetherAnswer, TogetherFinale } from "@/components/game/together";
 import { HeistPhone, isHeistMatch } from "@/components/game/heist";
+import { isHeistFeatureEnabled, isHeistPhase } from "@/lib/game/heist";
 import {
   EffectBadges,
   SurpriseChooser,
@@ -503,6 +504,13 @@ function PlayTurn({
         !error &&
         (data as { error?: string } | null)?.error === "bad_phase"
       ) {
+        if (!isHeistFeatureEnabled()) {
+          await fetch("/api/play/heist", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "silence", code }),
+          });
+        }
         await supabase.rpc("advance_clock", { p_code: code });
         ({ data, error } = await supabase.rpc(name, args));
       }
@@ -613,6 +621,10 @@ function PlayTurn({
         spectator={session.role !== "player"}
       />
     );
+  }
+
+  if (!isHeistFeatureEnabled() && isHeistPhase(game.phase)) {
+    return <p className="text-muted">Партия завершается…</p>;
   }
 
   if (game.phase === "finished") {

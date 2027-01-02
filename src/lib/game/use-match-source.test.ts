@@ -27,7 +27,7 @@ describe("синхронизация партии", () => {
 
   it("ловит исключение снимка, сторожит refresh и не мигает баннером", () => {
     expect(source).toContain("snapshot = await loadSnapshot()");
-    expect(source).toContain("snapshot = \"error\"");
+    expect(source).toContain('snapshot = "error"');
     expect(source).toContain("shouldRetryStaleSnapshot");
     expect(source).toContain("REFRESH_WATCHDOG_MS");
     expect(source).toContain("previewReconnecting(prev.reconnecting)");
@@ -38,5 +38,10 @@ describe("синхронизация партии", () => {
     expect(source).toContain("setMatchReadAbort");
     expect(source).toContain("refreshRetryDelay");
     expect(source).toContain("scheduleChannelRetry");
+  });
+
+  it("при выключенном ограблении не читает сейф и глушит режим до часов", () => {
+    expect(source).toContain("isHeistFeatureEnabled()");
+    expect(source).toContain('action: "silence"');
   });
 });

@@ -33,7 +33,11 @@ import {
 import { MATCH_DEBOUNCE_MS, matchPollDelay } from "@/lib/supabase/mode";
 import type { EffectRow, SurpriseRow } from "@/lib/game/surprises";
 import type { CatBagPublic, CatBagStroke } from "@/lib/game/cat-bag";
-import type { HeistPublic } from "@/lib/game/heist";
+import {
+  isHeistFeatureEnabled,
+  isHeistPhase,
+  type HeistPublic,
+} from "@/lib/game/heist";
 import { parseVillainState, type VillainPublicState } from "@/lib/game/villain";
 import type { PlayerRow, RoomRow } from "@/lib/supabase/types";
 
@@ -150,7 +154,8 @@ export function useMatch(code: string): MatchState {
         if (!lagTimer) {
           lagTimer = setTimeout(() => {
             lagTimer = undefined;
-            if (!cancelled && knownVersion > snapshotVersion) markReconnect(true);
+            if (!cancelled && knownVersion > snapshotVersion)
+              markReconnect(true);
           }, MATCH_LAG_MS);
         }
       } else {
@@ -229,7 +234,9 @@ export function useMatch(code: string): MatchState {
 
     async function loadFallback(room: RoomRow): Promise<Snapshot> {
       const wantCat = room.cat_bag === true;
-      const wantHeist = Boolean(room.heist_mode && room.heist_mode !== "off");
+      const wantHeist =
+        isHeistFeatureEnabled() &&
+        Boolean(room.heist_mode && room.heist_mode !== "off");
       const wantVillain = room.villain === true;
       const wantSurprises = room.surprises === true;
       const [
@@ -339,9 +346,10 @@ export function useMatch(code: string): MatchState {
         catBagStrokes: strokeResult.error
           ? []
           : ((strokeResult.data ?? []) as CatBagStroke[]),
-        heist: heistResult.error
-          ? null
-          : ((heistResult.data?.payload as HeistPublic | undefined) ?? null),
+        heist:
+          !isHeistFeatureEnabled() || heistResult.error
+            ? null
+            : ((heistResult.data?.payload as HeistPublic | undefined) ?? null),
         villain:
           wantVillain && !villainResult.error
             ? parseVillainState(villainResult.data)
@@ -369,15 +377,18 @@ export function useMatch(code: string): MatchState {
         catBagStrokes: (Array.isArray(row.cat_bag_strokes)
           ? row.cat_bag_strokes
           : []) as CatBagStroke[],
-        heist: (row.heist as HeistPublic | null) ?? null,
-        villain:
-          room.villain === true ? parseVillainState(row.villain) : null,
+        heist: isHeistFeatureEnabled()
+          ? ((row.heist as HeistPublic | null) ?? null)
+          : null,
+        villain: room.villain === true ? parseVillainState(row.villain) : null,
       };
     }
 
     async function loadSnapshot(): Promise<Snapshot | "missing" | "error"> {
       if (snapshotRpc !== false) {
-        const rpc = await supabase.rpc("match_snapshot", { p_code: normalized });
+        const rpc = await supabase.rpc("match_snapshot", {
+          p_code: normalized,
+        });
         if (!rpc.error) {
           snapshotRpc = true;
           const parsed = parseSnapshot(rpc.data);
@@ -468,6 +479,17 @@ export function useMatch(code: string): MatchState {
           setState({ status: "ready", reconnecting: lagging, ...snapshot });
         } else {
           markReconnect(lagging);
+        }
+        if (
+          !isHeistFeatureEnabled() &&
+          ((snapshot.room.heist_mode && snapshot.room.heist_mode !== "off") ||
+            isHeistPhase(snapshot.game.phase))
+        ) {
+          void fetch("/api/play/heist", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "silence", code: normalized }),
+          }).catch(() => undefined);
         }
         if (!roomId) {
           roomId = snapshot.room.id;
@@ -663,7 +685,7 @@ export function useMatch(code: string): MatchState {
     if (clockId === null || clockDue === null || clockVersion === null) return;
     const normalized = normalizeRoomCode(code);
     if (!normalized || !isSupabaseConfigured()) return;
-    const heistClock = clockId.includes(":heist");
+    const heistClock = isHeistFeatureEnabled() && clockId.includes(":heist");
     let attempt = 0;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -684,6 +706,13 @@ export function useMatch(code: string): MatchState {
             body: JSON.stringify({ code: normalized, action: "tick" }),
           });
         } else {
+          if (!isHeistFeatureEnabled()) {
+            await fetch("/api/play/heist", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ action: "silence", code: normalized }),
+            });
+          }
           await getBrowserSupabase().rpc("advance_clock", {
             p_code: normalized,
             p_version: clockVersion,

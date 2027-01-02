@@ -15,7 +15,11 @@ import { PRICE_CATEGORY, specialCategory } from "@/lib/packs/categories";
 import { isPictureFormat } from "@/lib/pictures/types";
 import { isTogether } from "@/lib/game/together";
 import { maybeStartCatBag } from "@/lib/game/cat-bag-server";
-import { startHeistIfNeeded } from "@/lib/game/heist-server";
+import { isHeistFeatureEnabled } from "@/lib/game/heist";
+import {
+  silenceDisabledHeist,
+  startHeistIfNeeded,
+} from "@/lib/game/heist-server";
 import { getServiceSupabase } from "@/lib/supabase/admin";
 
 type Rpc = {
@@ -289,6 +293,7 @@ export async function submitPlayerAnswer(
  * tick_room сам подведёт итог нормализованным сравнением.
  */
 export async function settleBotFinal(code: string) {
+  if (!isHeistFeatureEnabled()) await silenceDisabledHeist(code);
   await callRpc("advance_clock", { p_code: code });
   const sheet = await callRpc("final_sheet", { p_code: code });
   if (!sheet.ok) return { ok: false, error: sheet.error ?? "rpc_failed" };
@@ -382,6 +387,7 @@ export async function settleFinal(
     };
   }
 
+  if (!isHeistFeatureEnabled()) await silenceDisabledHeist(code);
   const applied = await callRpc("apply_final", {
     p_code: code,
     p_rows: merged,
@@ -405,6 +411,9 @@ export async function hostAction(input: {
     phoneToken: input.phoneToken,
   });
   if (!auth.ok) return { ok: false, error: auth.error };
+
+  // До advance_clock / start_game: SQL иначе откроет сейф по сохранённому heist_mode.
+  if (!isHeistFeatureEnabled()) await silenceDisabledHeist(input.code);
 
   if (input.action === "voice") {
     // «Читать вопрос вслух» — общий флаг: его видят и экран, и телефон.

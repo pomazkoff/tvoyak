@@ -65,7 +65,12 @@ import {
   HeistModePicker,
   isHeistMatch,
 } from "@/components/game/heist";
-import { parseHeistMode, type HeistMode } from "@/lib/game/heist";
+import {
+  effectiveHeistMode,
+  isHeistFeatureEnabled,
+  isHeistPhase,
+  type HeistMode,
+} from "@/lib/game/heist";
 import { InviteShare } from "@/components/game/invite-share";
 import { StyledQr } from "@/components/styled-qr";
 import { isQuestionMusicPhase, mediaPlaysSound } from "@/lib/game/music-pause";
@@ -591,7 +596,7 @@ export function HostScreen({ code, origin }: { code: string; origin: string }) {
           phoneHost={phoneHost}
           surprises={match.room.surprises === true}
           onSurprises={(on) => void run("surprises", { correct: on })}
-          heistMode={parseHeistMode(match.room.heist_mode) ?? "off"}
+          heistMode={effectiveHeistMode(match.room.heist_mode)}
           onHeistMode={(mode) => {
             const secret = readHostSecret(normalized);
             if (!secret) return;
@@ -905,7 +910,7 @@ function Lobby({
             </span>
           </label>
         ) : null}
-        {ownsRoom && playMode !== "together" ? (
+        {ownsRoom && playMode !== "together" && isHeistFeatureEnabled() ? (
           <HeistModePicker
             value={heistMode}
             disabled={pending}
@@ -1098,6 +1103,9 @@ function GameView({
         ) : null}
         {isHeistMatch(game.phase) ? (
           <HeistHostBoard code={code} heist={match.heist} now={now} />
+        ) : null}
+        {!isHeistFeatureEnabled() && isHeistPhase(game.phase) ? (
+          <p className="pick-prompt hand">Партия завершается…</p>
         ) : null}
         {game.phase === "board" ? (
           <p className="pick-prompt hand">

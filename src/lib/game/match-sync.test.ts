@@ -31,7 +31,19 @@ describe("таблицы подписки", () => {
         heist_mode: "final",
         villain: true,
       }),
+    ).not.toContain("heist_public");
+  });
+
+  it("слушает heist_public только при включённом флаге", () => {
+    vi.stubEnv("NEXT_PUBLIC_HEIST_ENABLED", "1");
+    expect(
+      matchTablesForRoom({
+        cat_bag: true,
+        heist_mode: "final",
+        villain: true,
+      }),
     ).toContain("heist_public");
+    vi.unstubAllEnvs();
   });
 });
 

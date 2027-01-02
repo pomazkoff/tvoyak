@@ -40,7 +40,11 @@ import {
   HeistModePicker,
   isHeistMatch,
 } from "@/components/game/heist";
-import { parseHeistMode } from "@/lib/game/heist";
+import {
+  effectiveHeistMode,
+  isHeistFeatureEnabled,
+  isHeistPhase,
+} from "@/lib/game/heist";
 import { PrivatePackLobby } from "@/components/private-pack-lobby";
 import { Logo } from "@/components/marks";
 import { Panel, Shell } from "@/components/shell";
@@ -486,22 +490,24 @@ function HostRemote({
                 </span>
               </span>
             </label>
-            <HeistModePicker
-              value={parseHeistMode(room.heist_mode) ?? "off"}
-              disabled={pending}
-              onChange={(mode) => {
-                void fetch("/api/host/heist", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    action: "mode",
-                    code,
-                    phoneToken: token,
-                    mode,
-                  }),
-                }).then(() => requestMatchReload());
-              }}
-            />
+            {isHeistFeatureEnabled() ? (
+              <HeistModePicker
+                value={effectiveHeistMode(room.heist_mode)}
+                disabled={pending}
+                onChange={(mode) => {
+                  void fetch("/api/host/heist", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "mode",
+                      code,
+                      phoneToken: token,
+                      mode,
+                    }),
+                  }).then(() => requestMatchReload());
+                }}
+              />
+            ) : null}
             <PrivatePackLobby
               code={code}
               phoneToken={token}
@@ -512,9 +518,8 @@ function HostRemote({
               className="action w-full"
               disabled={
                 seated.length <
-                  ((parseHeistMode(room.heist_mode) ?? "off") !== "off"
-                    ? 3
-                    : 2) || pending
+                  (effectiveHeistMode(room.heist_mode) !== "off" ? 3 : 2) ||
+                pending
               }
               onClick={() => void run("start")}
             >
@@ -526,6 +531,10 @@ function HostRemote({
 
         {isHeistMatch(phase) ? (
           <HeistHostBoard code={code} heist={match.heist} now={now} />
+        ) : null}
+
+        {!isHeistFeatureEnabled() && isHeistPhase(phase) ? (
+          <p className="hand text-2xl">Партия завершается…</p>
         ) : null}
 
         {phase === "board" ? (

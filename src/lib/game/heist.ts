@@ -21,6 +21,16 @@ export const HEIST_CODE_LENGTHS = [3, 3, 4, 4] as const;
 export const HEIST_PHASES = ["heist", "heist_vote", "heist_choice"] as const;
 export type HeistPhase = (typeof HEIST_PHASES)[number];
 
+/**
+ * Раунд «Ограбление» на проде выключен. Включить: NEXT_PUBLIC_HEIST_ENABLED=1
+ * (после правки нужен новый деплой: значение вшивается в клиент).
+ */
+export const HEIST_ENABLED = false;
+
+export function isHeistFeatureEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_HEIST_ENABLED === "1" || HEIST_ENABLED;
+}
+
 export type HeistMode = "off" | "final" | "extra" | "only";
 export type HeistStage = "setup" | "crack" | "vote" | "choice" | "done";
 export type ClueKind = "question" | "hint" | "slot" | "rule";
@@ -157,6 +167,12 @@ export function parseHeistMode(value: unknown): HeistMode | null {
   if (value === undefined || value === null || value === "off") return "off";
   if (value === "final" || value === "extra" || value === "only") return value;
   return null;
+}
+
+/** Режим комнаты для хода партии: при выключенном флаге всегда «off». */
+export function effectiveHeistMode(value: unknown): HeistMode {
+  if (!isHeistFeatureEnabled()) return "off";
+  return parseHeistMode(value) ?? "off";
 }
 
 export function heistPhaseFor(stage: HeistStage): string {
